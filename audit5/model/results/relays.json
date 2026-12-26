@@ -1,0 +1,641 @@
+[
+ {
+  "id": "R1",
+  "what": "BUY, adversarial user runs 1 of the resolver's 2 relays (listed last), no outage",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) r6",
+  "notes": [],
+  "states": 72246,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 881,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-resolver-stuck": {
+    "count": 4,
+    "trace": "  init: adversary locks tokens, expiry now+64t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+64t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: funds: ROOT lock, expiry tip+54u\n      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+63t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; rP in block: ROOT lock made | resolver: its ROOT lock is on chain\n      => t=2 (0.33 h) ROOT open expiry tip+51u fin=tip-4u; tokens open expiry now+62t; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 18 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | resolver: refunds its ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=21 (3.50 h) ROOT open expiry tip-6u fin=tip-4u; tokens open expiry now+43t; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: refunds its ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=22 (3.67 h) ROOT open expiry tip-9u fin=tip-4u; tokens open expiry now+42t; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 123 more tick(s) ...\n  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: refunds its ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=146 (24.33 h) ROOT open expiry tip-9u fin=tip-4u; tokens open expiry now-2t; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 147
+   }
+  },
+  "outcomes": {
+   "ok": 20572,
+   "S1-resolver-stuck": 4
+  },
+  "wallMs": 881
+ },
+ {
+  "id": "R2",
+  "what": "SELL, adversarial user runs 1 of the resolver's 2 relays, no outage",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) r6",
+  "notes": [],
+  "states": 648497,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 12951,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-resolver": {
+    "count": 594,
+    "trace": "  init: adversary locks ROOT, expiry tip+95u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made\n      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 15 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | adversary: claims the tokens\n      => t=19 (3.17 h) ROOT open expiry tip+40u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: claims the ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=20 (3.33 h) ROOT open expiry tip+37u fin=tip-4u; tokens claimed expiry now+0t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)]\n      => t=21 (3.50 h) ROOT open expiry tip+34u fin=tip-4u; tokens claimed expiry now-1t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 12 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)] | adversary: refunds its ROOT\n      => t=34 (5.67 h) ROOT refunded expiry tip-5u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 35
+   }
+  },
+  "outcomes": {
+   "ok": 180359,
+   "S1-resolver": 594
+  },
+  "wallMs": 12952
+ },
+ {
+  "id": "R3",
+  "what": "SELL, adversarial user runs 1 of 2 relays, honest relays out for one tick",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "outageSec": 600,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=600s stale=0blk relays=2(adv 1, listed last) r6",
+  "notes": [],
+  "states": 689633,
+  "subsumed": 0,
+  "depth": 111,
+  "complete": true,
+  "ms": 24900,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-resolver": {
+    "count": 894,
+    "trace": "  init: adversary locks ROOT, expiry tip+95u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made\n      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n    ... 15 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | adversary: claims the tokens\n      => t=19 (3.17 h) ROOT open expiry tip+40u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: claims the ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=20 (3.33 h) ROOT open expiry tip+37u fin=tip-4u; tokens claimed expiry now+0t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)]\n      => t=21 (3.50 h) ROOT open expiry tip+34u fin=tip-4u; tokens claimed expiry now-1t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n    ... the same 12 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)] | adversary: refunds its ROOT\n      => t=34 (5.67 h) ROOT refunded expiry tip-5u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}",
+    "steps": 35
+   }
+  },
+  "outcomes": {
+   "ok": 180363,
+   "S1-resolver": 894
+  },
+  "wallMs": 24900
+ },
+ {
+  "id": "R4",
+  "what": "BUY, adversarial user runs 1 of 2 relays, honest relays out for one tick",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "outageSec": 600,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=600s stale=0blk relays=2(adv 1, listed last) r6",
+  "notes": [],
+  "states": 188897,
+  "subsumed": 5808,
+  "depth": 147,
+  "complete": true,
+  "ms": 3701,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-resolver-stuck": {
+    "count": 6,
+    "trace": "  init: adversary locks tokens, expiry now+64t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+64t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: funds: ROOT lock, expiry tip+54u\n      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+63t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n  ice +3u fin lazy; rP in block: ROOT lock made | resolver: its ROOT lock is on chain\n      => t=2 (0.33 h) ROOT open expiry tip+51u fin=tip-4u; tokens open expiry now+62t; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n    ... 18 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | resolver: refunds its ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=21 (3.50 h) ROOT open expiry tip-6u fin=tip-4u; tokens open expiry now+43t; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: refunds its ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=22 (3.67 h) ROOT open expiry tip-9u fin=tip-4u; tokens open expiry now+42t; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}\n    ... the same 124 more tick(s) ...\n  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: refunds its ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=147 (24.50 h) ROOT open expiry tip-9u fin=tip-4u; tokens open expiry now-2t; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}",
+    "steps": 148
+   }
+  },
+  "outcomes": {
+   "ok": 39359,
+   "S1-resolver-stuck": 6
+  },
+  "wallMs": 3701
+ },
+ {
+  "id": "R5",
+  "what": "SELL, adversarial resolver runs 1 of the user's 2 relays",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) r6",
+  "notes": [],
+  "states": 585682,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 5919,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 249736
+  },
+  "wallMs": 5919
+ },
+ {
+  "id": "R6",
+  "what": "BUY, adversarial resolver runs 1 of the user's 2 relays",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) r6",
+  "notes": [],
+  "states": 240387,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 3923,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 69828
+  },
+  "wallMs": 3923
+ },
+ {
+  "id": "R7",
+  "what": "BUY, adversarial resolver runs the user's only relay (testnet configuration)",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "resolver",
+   "relays": {
+    "k": 1,
+    "adv": 1
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=1(adv 1, listed first) r6",
+  "notes": [],
+  "states": 111369,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 1738,
+  "stoppedEarly": false,
+  "violations": {
+   "S2": {
+    "count": 12669,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u\n      => t=1 (0.17 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+71t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: claims the ROOT (secret out) on a forged lock [forged-lock]\n      => t=2 (0.33 h) ROOT open expiry tip+33u fin=tip-4u; tokens open expiry now+70t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 3
+   },
+   "S1-user": {
+    "count": 2684,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u\n      => t=1 (0.17 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+71t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 5 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: claims the ROOT (secret out) on a forged lock [forged-lock]\n      => t=7 (1.17 h) ROOT open expiry tip+18u fin=tip-4u; tokens open expiry now+65t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim\n      => t=8 (1.33 h) ROOT open expiry tip+15u fin=tip-4u; tokens open expiry now+64t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 5 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim | adversary: claims the tokens with the secret\n      => t=14 (2.33 h) ROOT open expiry tip-3u fin=tip-4u; tokens claimed expiry now+58t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: waits | adversary: refunds its ROOT\n      => t=15 (2.50 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens claimed expiry now+57t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 16
+   },
+   "S1-user-stuck": {
+    "count": 2,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 56 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u\n      => t=57 (9.50 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+15t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 5 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: claims the ROOT (secret out) on a forged lock [forged-lock]\n      => t=63 (10.50 h) ROOT open expiry tip+18u fin=tip-4u; tokens open expiry now+9t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim\n      => t=64 (10.67 h) ROOT open expiry tip+15u fin=tip-4u; tokens open expiry now+8t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 6 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: waits | adversary: refunds its ROOT\n      => t=71 (11.83 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens open expiry now+1t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: one relay says claimed: resends the claim [lie:claimed]\n      => t=72 (12.00 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now+0t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: one relay says claimed: resends the claim [lie:claimed]\n      => t=73 (12.17 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now-1t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 72 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refunds the tokens\n      => t=146 (24.33 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now-2t; pending erP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 147
+   }
+  },
+  "outcomes": {
+   "S2": 12669,
+   "S1-user": 2684,
+   "ok": 1976,
+   "S1-user-stuck": 2
+  },
+  "wallMs": 1738
+ },
+ {
+  "id": "R8",
+  "what": "SELL, adversarial user runs the resolver's only relay",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 1,
+    "adv": 1
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=1(adv 1, listed first) r6",
+  "notes": [],
+  "states": 674339,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 14773,
+  "stoppedEarly": false,
+  "violations": {
+   "S3": {
+    "count": 6089,
+    "trace": "  init: adversary locks ROOT, expiry tip+36u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+36u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: funds: token lock, expiry now+18t against a forged lock [forged-lock]\n      => t=1 (0.17 h) ROOT open expiry tip+33u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 2
+   },
+   "S1-resolver": {
+    "count": 598,
+    "trace": "  init: adversary locks ROOT, expiry tip+94u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+94u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t against a forged lock [forged-lock]\n      => t=2 (0.33 h) ROOT open expiry tip+90u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made\n      => t=3 (0.50 h) ROOT open expiry tip+87u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 15 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | adversary: claims the tokens\n      => t=19 (3.17 h) ROOT open expiry tip+39u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: claims the ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=20 (3.33 h) ROOT open expiry tip+36u fin=tip-4u; tokens claimed expiry now+0t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)]\n      => t=21 (3.50 h) ROOT open expiry tip+33u fin=tip-4u; tokens claimed expiry now-1t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 12 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)] | adversary: refunds its ROOT\n      => t=34 (5.67 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 35
+   }
+  },
+  "outcomes": {
+   "S3": 6089,
+   "ok": 185894,
+   "S1-resolver": 598
+  },
+  "wallMs": 14774
+ },
+ {
+  "id": "R9",
+  "what": "BUY, adversarial resolver; honest relay status 15 blocks stale (accepted: < 120 s)",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "resolver",
+   "staleBlocks": 15,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=25blk relays=2(adv 0) r6",
+  "notes": [],
+  "states": 70992,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 395,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 25301
+  },
+  "wallMs": 395
+ },
+ {
+  "id": "R10",
+  "what": "SELL, adversarial user; honest relay status 15 blocks stale",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "staleBlocks": 15,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=25blk relays=2(adv 0) r6",
+  "notes": [],
+  "states": 12154,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 57,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 1734
+  },
+  "wallMs": 57
+ },
+ {
+  "id": "R11",
+  "what": "SELL, adversarial user runs 1 of the resolver's 2 relays, listed FIRST",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) r6",
+  "notes": [],
+  "states": 648497,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 15055,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-resolver": {
+    "count": 594,
+    "trace": "  init: adversary locks ROOT, expiry tip+95u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made\n      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 15 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | adversary: claims the tokens\n      => t=19 (3.17 h) ROOT open expiry tip+40u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: claims the ROOT [a lying relay reports a lower nonce (the lowest is used)]\n      => t=20 (3.33 h) ROOT open expiry tip+37u fin=tip-4u; tokens claimed expiry now+0t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)]\n      => t=21 (3.50 h) ROOT open expiry tip+34u fin=tip-4u; tokens claimed expiry now-1t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 12 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)] | adversary: refunds its ROOT\n      => t=34 (5.67 h) ROOT refunded expiry tip-5u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 35
+   }
+  },
+  "outcomes": {
+   "ok": 180359,
+   "S1-resolver": 594
+  },
+  "wallMs": 15055
+ },
+ {
+  "id": "R12",
+  "what": "BUY, adversarial resolver runs the user's first relay (keySigner's m.ice)",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) r6",
+  "notes": [],
+  "states": 98686,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 1714,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-user": {
+    "count": 2684,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u\n      => t=1 (0.17 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+71t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: claims the ROOT (secret out)\n      => t=3 (0.50 h) ROOT open expiry tip+30u fin=tip-4u; tokens open expiry now+69t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim\n      => t=4 (0.67 h) ROOT open expiry tip+27u fin=tip-4u; tokens open expiry now+68t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 9 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim | adversary: claims the tokens with the secret\n      => t=14 (2.33 h) ROOT open expiry tip-3u fin=tip-4u; tokens claimed expiry now+58t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: waits | adversary: refunds its ROOT\n      => t=15 (2.50 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens claimed expiry now+57t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 16
+   },
+   "S1-user-stuck": {
+    "count": 2,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 56 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u\n      => t=57 (9.50 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+15t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: claims the ROOT (secret out)\n      => t=59 (9.83 h) ROOT open expiry tip+30u fin=tip-4u; tokens open expiry now+13t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim\n      => t=60 (10.00 h) ROOT open expiry tip+27u fin=tip-4u; tokens open expiry now+12t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 10 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: waits | adversary: refunds its ROOT\n      => t=71 (11.83 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens open expiry now+1t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: one relay says claimed: resends the claim [lie:claimed]\n      => t=72 (12.00 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now+0t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: one relay says claimed: resends the claim [lie:claimed]\n      => t=73 (12.17 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now-1t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 72 more tick(s) ...\n  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refunds the tokens\n      => t=146 (24.33 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now-2t; pending erP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 147
+   }
+  },
+  "outcomes": {
+   "S1-user": 2684,
+   "ok": 1976,
+   "S1-user-stuck": 2
+  },
+  "wallMs": 1714
+ },
+ {
+  "id": "R13",
+  "what": "BUY, adversarial user runs 1 of the resolver's 2 relays, listed first",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) r6",
+  "notes": [],
+  "states": 9608,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 95,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 223
+  },
+  "wallMs": 95
+ },
+ {
+  "id": "R14",
+  "what": "SELL, adversarial resolver runs the user's first relay",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) r6",
+  "notes": [],
+  "states": 1638192,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 28490,
+  "stoppedEarly": false,
+  "violations": {
+   "S1-user-stuck": {
+    "count": 47,
+    "trace": "  init: user locks ROOT, expiry tip+144u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 50 tick(s) with nothing but blocks ...\n  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refund step\n      => t=51 (8.50 h) ROOT open expiry tip-9u fin=tip-4u; tokens none; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 58 more tick(s) ...\n  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refund step\n      => t=110 (18.33 h) ROOT open expiry tip-9u fin=tip-4u; tokens none; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 111
+   }
+  },
+  "outcomes": {
+   "ok": 866754,
+   "S1-user-stuck": 47
+  },
+  "wallMs": 28498
+ },
+ {
+  "id": "S1",
+  "what": "SELL, adversarial user: one funding step slower than stepTimeoutMs",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "slowSteps": 1,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6 slowSteps=1",
+  "notes": [],
+  "states": 85785,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 477,
+  "stoppedEarly": false,
+  "violations": {
+   "S3-double": {
+    "count": 5134,
+    "trace": "  init: adversary locks ROOT, expiry tip+97u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+97u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+93u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t | resolver: the hung funding step resumes and sends a second lock\n      => t=3 (0.50 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 4
+   },
+   "S3": {
+    "count": 3783,
+    "trace": "  init: adversary locks ROOT, expiry tip+97u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+97u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+93u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t\n      => t=3 (0.50 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made | adversary: claims the tokens\n      => t=4 (0.67 h) ROOT open expiry tip+88u fin=tip-4u; tokens claimed expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: claims the ROOT\n      => t=5 (0.83 h) ROOT open expiry tip+85u fin=tip-4u; tokens claimed expiry now+16t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: ROOT claimed | resolver: the hung funding step resumes and sends a second lock\n      => t=6 (1.00 h) ROOT claimed expiry tip+82u fin=tip-4u; tokens claimed expiry now+15t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 7
+   },
+   "S1-resolver": {
+    "count": 2268,
+    "trace": "  init: adversary locks ROOT, expiry tip+95u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: lock expires too soon: not funded\n      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:3 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 12 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | resolver: the hung funding step resumes and sends\n      => t=16 (2.67 h) ROOT open expiry tip+49u fin=tip-4u; tokens pending expiry now+4t; pending eP:0; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made\n      => t=17 (2.83 h) ROOT open expiry tip+46u fin=tip-4u; tokens open expiry now+3t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | adversary: claims the tokens\n      => t=19 (3.17 h) ROOT open expiry tip+40u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 14 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | adversary: refunds its ROOT\n      => t=34 (5.67 h) ROOT refunded expiry tip-5u fin=tip-4u; tokens claimed expiry now-2t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 35
+   },
+   "S1-resolver-stuck": {
+    "count": 140,
+    "trace": "  init: adversary locks ROOT, expiry tip+95u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +2u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: lock expires too soon: not funded\n      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:3 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 12 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | resolver: the hung funding step resumes and sends\n      => t=16 (2.67 h) ROOT open expiry tip+49u fin=tip-4u; tokens pending expiry now+4t; pending eP:0; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made\n      => t=17 (2.83 h) ROOT open expiry tip+46u fin=tip-4u; tokens open expiry now+3t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 92 tick(s) with nothing but blocks ...\n  ice +3u fin lazy\n      => t=110 (18.33 h) ROOT open expiry tip-9u fin=tip-4u; tokens open expiry now-2t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 111
+   }
+  },
+  "outcomes": {
+   "S3-double": 5134,
+   "ok": 5681,
+   "S3": 3783,
+   "S1-resolver": 2268,
+   "S1-resolver-stuck": 140
+  },
+  "wallMs": 478
+ },
+ {
+  "id": "S2",
+  "what": "BUY, adversarial user: one funding step slower than stepTimeoutMs",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "slowSteps": 1,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6 slowSteps=1",
+  "notes": [],
+  "states": 142043,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 678,
+  "stoppedEarly": false,
+  "violations": {
+   "S3": {
+    "count": 43166,
+    "trace": "  init: adversary locks tokens, expiry now+64t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+64t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): ROOT lock, expiry tip+54u\n      => t=1 (0.17 h) ROOT none; tokens open expiry now+63t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: token lock expires too soon: waits | resolver: the hung funding step resumes and sends\n      => t=2 (0.33 h) ROOT pending expiry tip+51u fin=tip-4u; tokens open expiry now+62t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 3
+   },
+   "S3-double": {
+    "count": 1814,
+    "trace": "  init: adversary locks tokens, expiry now+65t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+65t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): ROOT lock, expiry tip+54u\n      => t=1 (0.17 h) ROOT none; tokens open expiry now+64t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | resolver: funds: ROOT lock, expiry tip+54u | resolver: the hung funding step resumes and sends a second lock\n      => t=2 (0.33 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+63t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 3
+   }
+  },
+  "outcomes": {
+   "S3": 43166,
+   "S3-double": 1814,
+   "ok": 37742
+  },
+  "wallMs": 679
+ },
+ {
+  "id": "S3",
+  "what": "SELL, both honest: restart from .bak right after funding, lock 20 min in the pool",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "none",
+   "bakRestarts": 1,
+   "evmDelaySec": 1200,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=1200s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6 bakRestarts=1",
+  "notes": [],
+  "states": 95,
+  "subsumed": 0,
+  "depth": 8,
+  "complete": true,
+  "ms": 1,
+  "stoppedEarly": false,
+  "violations": {
+   "S3-double": {
+    "count": 4,
+    "trace": "  init: user locks ROOT, expiry tip+144u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: refund step | resolver: funds; then the state file is lost and the resolver restarts from .bak (the lock is forgotten): token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+138u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: refund step | resolver: funds again: its earlier lock is still in the pool: token lock, expiry now+18t\n      => t=3 (0.50 h) ROOT open expiry tip+135u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 4
+   }
+  },
+  "outcomes": {
+   "S3-double": 4,
+   "ok": 24
+  },
+  "wallMs": 1
+ },
+ {
+  "id": "S4",
+  "what": "BUY, both honest: restart from .bak right after funding, lock 20 min in the pool",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "none",
+   "bakRestarts": 1,
+   "iceDelaySec": 1200,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=1200s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6 bakRestarts=1",
+  "notes": [],
+  "states": 179,
+  "subsumed": 0,
+  "depth": 8,
+  "complete": true,
+  "ms": 1,
+  "stoppedEarly": false,
+  "violations": {
+   "S3-double": {
+    "count": 3,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: waits | resolver: funds; then the state file is lost and the resolver restarts from .bak (the lock is forgotten): ROOT lock, expiry tip+54u\n      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+71t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: waits | resolver: funds again: its earlier lock is still in the pool: ROOT lock, expiry tip+54u\n      => t=2 (0.33 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+70t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 3
+   }
+  },
+  "outcomes": {
+   "S3-double": 3,
+   "ok": 49
+  },
+  "wallMs": 2
+ }
+]

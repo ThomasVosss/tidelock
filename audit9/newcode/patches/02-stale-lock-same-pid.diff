@@ -1,0 +1,52 @@
+--- a/src/resolver/bot.mjs	2026-12-25 21:08:32.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 21:57:04.814978059 +0100
+@@ -8,6 +8,7 @@
+ // or RESOLVER_ICE_PHRASE. The board key is derived from the EVM key unless RESOLVER_BOARD_KEY is set.
+ // The bot writes what it does to its state file before it does it, so a restart never locks twice.
+ import { readFileSync, existsSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync, appendFileSync } from "node:fs";
++import { randomBytes } from "node:crypto";
+ import { keccak256, sha256, toBytes } from "viem";
+ import { makeRiskChecker, parseRiskList, riskIndex } from "../risk.mjs";
+ import { ESCROW_ABI, claimBlock, refundBlock, confirmationsOf, isNative, tokenBalance, evmClaim, evmClients, evmChainNow, evmNow, evmRefund, lockBlock, lockIdOf, readEvmLock, revealedSecret, ensureAllowance } from "../evm.mjs";
+@@ -23,6 +24,10 @@
+ const log = (...a) => console.log(new Date().toISOString(), "[resolver]", ...a.map(clean));
+ const nowS = () => Math.floor(Date.now() / 1000);
+ const min = (a, b) => (a < b ? a : b);
++// Written into the state file's lock next to the PID: a lock that names this PID but another token
++// was left by an earlier process that had the same PID (a container restarts its entry point with
++// the same PID every time), not by this one.
++const PROCESS_TOKEN = randomBytes(12).toString("hex");
+ 
+ /**
+  * Refuses values that make the resolver unsafe, before anything is started. Each check names the
+@@ -241,16 +246,18 @@
+   let lockFd;
+   const takeLock = () => {
+     lockFd = openSync(lockFile, "wx", 0o600);
+-    writeSync(lockFd, `${process.pid}\n`);
++    writeSync(lockFd, `${process.pid} ${PROCESS_TOKEN}\n`);
+   };
+   try {
+     takeLock();
+   } catch {
+     // A lock left by a process that is gone (a crash, a kill, a reboot) is taken over; one held by a
+     // live process (this one included) is not.
+-    let pid = NaN;
++    let pid = NaN, token = null;
+     try {
+-      pid = Number(readFileSync(lockFile, "utf8").trim());
++      const [p, t] = readFileSync(lockFile, "utf8").trim().split(/\s+/);
++      pid = Number(p);
++      token = t ?? null;
+     } catch {
+       /* unreadable: treated as held */
+     }
+@@ -261,6 +268,8 @@
+       } catch (err) {
+         alive = err.code !== "ESRCH";
+       }
++    } else if (pid === process.pid && token !== PROCESS_TOKEN) {
++      alive = false; // our PID, written by an earlier process (a container restarted with the same PID)
+     }
+     if (alive) throw new Error(`${lockFile} exists: another resolver may be running on this state file (remove it only if none is)`);
+     log(`${lockFile}: left by process ${pid}, which is no longer running: taken over`);

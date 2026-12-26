@@ -1,0 +1,67 @@
+--- a/src/board/nostr.mjs
++++ b/src/board/nostr.mjs
+@@ -10,6 +10,8 @@
+ import { bytesToHex, hexToBytes, sha256 } from "viem";
+ 
+ const HEX64 = /^[0-9a-f]{64}$/;
++const MAX_MESSAGE = 64 * 1024; // bytes of one relay message
++const BAD_BUDGET = 200; // failing events per relay and minute before it is dropped
+ const HEX128 = /^[0-9a-f]{128}$/;
+ const enc = new TextEncoder();
+ const strip = (h) => (h.startsWith("0x") ? h.slice(2) : h);
+@@ -174,6 +176,25 @@
+     ws.onclose = lost;
+   }
+ 
++  // Per relay: events that fail cheap checks or their signature. Past the budget (per minute) the
++  // relay is dropped for a while, so one hostile relay cannot keep the page's thread busy.
++  #strikes = new Map();
++  #bad(url, why) {
++    const t = Date.now();
++    const st = this.#strikes.get(url) ?? { n: 0, since: t };
++    if (t - st.since > 60_000) Object.assign(st, { n: 0, since: t });
++    st.n++;
++    this.#strikes.set(url, st);
++    if (st.n === BAD_BUDGET) {
++      this.#log(`board relay ${url}: ${why}, ${st.n} times in a minute: disconnected`);
++      const c = this.#conns.get(url);
++      if (c) {
++        c.backoff = 60_000;
++        try { c.ws?.close(); } catch { /* already closed */ }
++      }
++    }
++  }
++
+   #retry(url, c) {
+     if (this.#closed) return;
+     const wait = c.backoff;
+@@ -182,6 +203,11 @@
+   }
+ 
+   #onMessage(url, data) {
++    // A board message is small (content is at most 8 KiB): anything far larger is dropped unread.
++    const st = this.#strikes.get(url);
++    if (st && st.n >= BAD_BUDGET && Date.now() - st.since <= 60_000) return; // dropped relay: not even parsed
++    const size = typeof data === "string" ? data.length : data?.byteLength ?? data?.size ?? 0;
++    if (size > MAX_MESSAGE) return this.#bad(url, "oversized message");
+     let msg;
+     try {
+       msg = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
+@@ -192,8 +218,16 @@
+     const [type, a, b, c] = msg;
+     if (type === "EVENT") {
+       const s = this.#subs.get(a);
+-      if (!s || !verifyEvent(b) || !s.filters.some((f) => matches(f, b))) return; // never trust a relay's content
++      if (!s || !b || typeof b !== "object" || !Array.isArray(b.tags)) return;
++      // The cheap checks first: an event this subscription did not ask for, or one already seen,
++      // costs no signature check. A relay that keeps sending events that fail is disconnected.
++      try {
++        if (!s.filters.some((f) => matches(f, b))) return this.#bad(url, "event outside the filter");
++      } catch {
++        return this.#bad(url, "malformed event");
++      }
+       if (s.seen.has(b.id)) return;
++      if (!verifyEvent(b)) return this.#bad(url, "invalid event"); // never trust a relay's content
+       s.seen.add(b.id);
+       // A handler may be async: its rejection is caught too, so one bad event never ends the process.
+       try {

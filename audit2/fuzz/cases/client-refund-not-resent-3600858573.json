@@ -1,0 +1,106 @@
+{
+ "kind": "refund-not-resent",
+ "run": {
+  "seed": 3600858573,
+  "side": "sell",
+  "token": "usdc",
+  "nRelays": 2,
+  "faultRate": 0.15,
+  "minConf": 3,
+  "manualSell": false,
+  "manualIce": false,
+  "secret": "5fd635df9bf30836a18a7b611737cb0aa01bd1ca01ecabf63ddec88f79c1fcab",
+  "reqId": "1575d252942abfc77904a224f4ce38b183abe34027a097095066b880723fd260",
+  "quoteId": "28cb966d8785d3d0c495f5817f2a1fd0e07ccea6e46766d19e614a2944180ddd",
+  "boardSeed": "e80adfbbcf34ae9ac629da42a97c5540976e72d0c356884a4a074b5b31cfdeb1",
+  "resolverBoard": "7b4e8d469a2fc129338435746f211f682138185ea16e496b496ea2b9600b00db",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "boundary": "ulockExpiryFinal",
+     "off": 2
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "none",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": false
+   },
+   {
+    "i": 1,
+    "time": {
+     "boundary": "ulockExpiryFinal",
+     "off": 3
+    },
+    "blockRate": 1,
+    "lag": 20,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "expLong",
+      "expOff": -136
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "ice",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": true,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": false
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 1392
+    },
+    "blockRate": 1,
+    "lag": 8,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": true,
+    "iceDrop": true,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   }
+  ]
+ }
+}

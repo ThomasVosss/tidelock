@@ -1,0 +1,17 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -79,9 +79,11 @@
+     // IceRoot state as every relay sees it: no single relay decides the tip, finality or a lock.
+     iceStatus: async () => (enough(), statusAgreed(all, { maxSpread: cfg.ice.maxTipSpread ?? 30 })),
+     iceLock: async (id) => (enough(), readLockAgreed(all, id)),
+-    // Once the secret is out, claims and refunds need only one relay that answers (the chain guards them).
+-    iceLockAny: (id) => readLockAny(all, id),
+-    iceStatusAny: () => statusAny(all),
++    // Once the secret is out, claims and refunds need only one relay that answers (the chain guards
++    // them) -- but never below the configured independence floor, so a network with fewer relays than
++    // minRelays refuses to act on IceRoot state on EVERY path, not just the agreed one.
++    iceLockAny: (id) => (enough(), readLockAny(all, id)),
++    iceStatusAny: () => (enough(), statusAny(all)),
+     resolvers, indicative, onChange: (f) => (listeners.add(f), () => listeners.delete(f)), close,
+   };
+ }

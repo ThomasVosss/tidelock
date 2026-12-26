@@ -1,0 +1,79 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -57,6 +57,17 @@
+ }
+ 
+ export async function startResolver(config, env = process.env) {
++  // A start that fails after taking the state-file lock gives it back, so the next start can run.
++  const held = {};
++  try {
++    return await startResolverLocked(config, env, held);
++  } catch (err) {
++    if (!held.started) held.release?.();
++    throw err;
++  }
++}
++
++async function startResolverLocked(config, env, held) {
+   // maxStaleSeconds is carried into timing so the safety margin (protocol.mjs) subtracts exactly the
+   // staleness the status check accepts (config.ice.maxStaleSeconds), not a hardcoded 120 s.
+   const timing = { maxStaleSeconds: config.ice?.maxStaleSeconds ?? 120, ...DEFAULT_TIMING, ...(config.timing ?? {}) };
+@@ -190,17 +201,46 @@
+   // One process per state file: two processes on one file erase each other's swaps.
+   const lockFile = `${stateFile}.lock`;
+   let lockFd;
+-  try {
++  const takeLock = () => {
+     lockFd = openSync(lockFile, "wx", 0o600);
+     writeSync(lockFd, `${process.pid}\n`);
++  };
++  try {
++    takeLock();
+   } catch {
+-    throw new Error(`${lockFile} exists: another resolver may be running on this state file (remove it only if none is)`);
++    // A lock left by a process that is gone (a crash, a kill, a reboot) is taken over; one held by a
++    // live process (this one included) is not.
++    let pid = NaN;
++    try {
++      pid = Number(readFileSync(lockFile, "utf8").trim());
++    } catch {
++      /* unreadable: treated as held */
++    }
++    let alive = true;
++    if (Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid) {
++      try {
++        process.kill(pid, 0);
++      } catch (err) {
++        alive = err.code !== "ESRCH";
++      }
++    }
++    if (alive) throw new Error(`${lockFile} exists: another resolver may be running on this state file (remove it only if none is)`);
++    log(`${lockFile}: left by process ${pid}, which is no longer running: taken over`);
++    unlinkSync(lockFile);
++    takeLock();
+   }
++  held.release = () => {
++    try {
++      closeSync(lockFd);
++      unlinkSync(lockFile);
++    } catch {
++      /* already gone */
++    }
++  };
+   // A missing state file is an empty state only on the very first run. If a copy or a
+   // half-finished write is there, or the run is not marked as the first, refuse to start.
+   if (!existsSync(stateFile) && (existsSync(`${stateFile}.bak`) || existsSync(`${stateFile}.tmp`) || !env.RESOLVER_FIRST_RUN)) {
+-    closeSync(lockFd);
+-    unlinkSync(lockFile);
++    held.release();
+     throw new Error(`${stateFile} is missing: restore it from ${stateFile}.bak / .tmp, or set RESOLVER_FIRST_RUN=1 for a new resolver`);
+   }
+   // The state file is replaced atomically, and the previous copy kept as .bak. A file that does not
+@@ -886,6 +926,7 @@
+       await new Promise((r) => setTimeout(r, config.pollMs ?? 4000));
+     }
+   })();
++  held.started = true;
+   return {
+     stop: () => {
+       running = false;

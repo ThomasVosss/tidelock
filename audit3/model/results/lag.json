@@ -1,0 +1,255 @@
+[
+ {
+  "id": "B1",
+  "what": "BUY, adversarial user: IceRoot block-production stall",
+  "param": "stallSec",
+  "rows": [
+   {
+    "seconds": 19200,
+    "states": 2651290,
+    "ms": 26088,
+    "complete": true,
+    "violated": []
+   },
+   {
+    "seconds": 19800,
+    "states": 2502940,
+    "ms": 25967,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B2",
+  "what": "BUY, adversarial user: finality stall",
+  "param": "finStallSec",
+  "rows": [
+   {
+    "seconds": 19200,
+    "states": 4008825,
+    "ms": 38280,
+    "complete": true,
+    "violated": []
+   },
+   {
+    "seconds": 19800,
+    "states": 3818028,
+    "ms": 33215,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B3",
+  "what": "BUY, adversarial user: censorship of the resolver's Ethereum claim",
+  "param": "evmCensSec",
+  "rows": [
+   {
+    "seconds": 19200,
+    "states": 271606,
+    "ms": 3765,
+    "complete": true,
+    "violated": []
+   },
+   {
+    "seconds": 19800,
+    "states": 272742,
+    "ms": 4407,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B4",
+  "what": "BUY, adversarial user: resolver downtime",
+  "param": "downSec",
+  "rows": [
+   {
+    "seconds": 19200,
+    "states": 818432,
+    "ms": 6679,
+    "complete": true,
+    "violated": []
+   },
+   {
+    "seconds": 19800,
+    "states": 820946,
+    "ms": 7027,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B5",
+  "what": "BUY, adversarial resolver: censorship of the user's IceRoot claim",
+  "param": "iceCensSec",
+  "rows": [
+   {
+    "seconds": 6000,
+    "states": 429647,
+    "ms": 8874,
+    "complete": true,
+    "violated": [
+     "S1-user"
+    ]
+   },
+   {
+    "seconds": 6600,
+    "states": 445691,
+    "ms": 7633,
+    "complete": true,
+    "violated": [
+     "S1-user"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B6",
+  "what": "BUY, adversarial resolver: user downtime",
+  "param": "downSec",
+  "rows": [
+   {
+    "seconds": 28800,
+    "states": 1056721,
+    "ms": 9432,
+    "complete": true,
+    "violated": []
+   }
+  ]
+ },
+ {
+  "id": "B7",
+  "what": "SELL, adversarial resolver: censorship of the user's Ethereum claim",
+  "param": "evmCensSec",
+  "rows": [
+   {
+    "seconds": 2400,
+    "states": 2806494,
+    "ms": 37424,
+    "complete": true,
+    "violated": []
+   },
+   {
+    "seconds": 3000,
+    "states": 643274,
+    "ms": 9172,
+    "complete": true,
+    "violated": [
+     "S1-user"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B8",
+  "what": "SELL, adversarial user: censorship of the resolver's IceRoot claim",
+  "param": "iceCensSec",
+  "rows": [
+   {
+    "seconds": 7200,
+    "states": 86655,
+    "ms": 2440,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   },
+   {
+    "seconds": 7800,
+    "states": 90201,
+    "ms": 1827,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B9",
+  "what": "SELL, adversarial user: resolver downtime",
+  "param": "downSec",
+  "rows": [
+   {
+    "seconds": 7200,
+    "states": 246946,
+    "ms": 2095,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   },
+   {
+    "seconds": 7800,
+    "states": 257995,
+    "ms": 3492,
+    "complete": true,
+    "violated": [
+     "S1-resolver"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "B10",
+  "what": "SELL, adversarial user: IceRoot stall",
+  "param": "stallSec",
+  "rows": [
+   {
+    "seconds": 14400,
+    "states": 8994957,
+    "ms": 109618,
+    "complete": false,
+    "violated": []
+   },
+   {
+    "seconds": 28800,
+    "states": 8868128,
+    "ms": 111605,
+    "complete": false,
+    "violated": []
+   }
+  ]
+ },
+ {
+  "id": "B11",
+  "what": "SELL, adversarial user: finality stall",
+  "param": "finStallSec",
+  "rows": [
+   {
+    "seconds": 18000,
+    "states": 713234,
+    "ms": 6659,
+    "complete": true,
+    "violated": []
+   }
+  ]
+ },
+ {
+  "id": "B12",
+  "what": "SELL, adversarial resolver: user downtime",
+  "param": "downSec",
+  "rows": [
+   {
+    "seconds": 10800,
+    "states": 1306682,
+    "ms": 11471,
+    "complete": true,
+    "violated": []
+   }
+  ]
+ }
+]

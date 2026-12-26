@@ -1,0 +1,40 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -677,7 +677,16 @@
+     refund: async ({ lockId }) => (await send((n, ctx) => core.htlcRefund(chain, key, n, ctx, { lockId }))).id,
+     // A plain transfer, signed once from a nonce every relay agrees on (two copies with different
+     // nonces could both land and pay twice).
+-    transfer: async ({ to, amount }) => (await send((n, ctx) => core.transfer(chain, key, n, ctx, [{ address: to, amount }]), { single: true })).id,
++    // Never while another transaction of this key is pending: nextNonce counts the mempool, so a
++    // second transfer (a double click, a retry after an unclear answer) would take the next nonce
++    // and both would land.
++    transfer: async ({ to, amount }) => {
++      const rs = await Promise.allSettled(all.map((a) => a.account(key.address)));
++      if (rs.some((r) => r.status === "fulfilled" && r.value.nextNonce > r.value.nonce + 1n)) {
++        throw new Error("a transaction from this key is still pending: wait until it is in a block, check the balance, then send again if needed");
++      }
++      return (await send((n, ctx) => core.transfer(chain, key, n, ctx, [{ address: to, amount }]), { single: true })).id;
++    },
+     /** The fee a transfer would pay now, in ROOT base units (null when the core does not say). */
+     transferFee: async ({ to, amount }) => {
+       const [{ acc, ctx }] = await contexts(true);
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -317,7 +317,17 @@
+ }
+ 
+ /** Sends ROOT from the test key to an address the user typed, after a check of balance and fee and a confirmation. */
++let sending = false; // one transfer at a time: a second click while one is out is refused
+ async function sendFromTestKey() {
++  if (sending) throw new Error("A transfer is being sent: wait for it.");
++  sending = true;
++  try {
++    await sendOnce();
++  } finally {
++    sending = false;
++  }
++}
++async function sendOnce() {
+   const { to, amount } = sendTerms();
+   const signer = keySigner({ ...testKey, ice, iceAll });
+   const [bal, fee] = await Promise.all([ice.balance(testKey.key.address), signer.transferFee({ to, amount })]);

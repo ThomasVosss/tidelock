@@ -1,0 +1,55 @@
+{
+ "kind": "throw-escapes",
+ "run": {
+  "seed": 544907976,
+  "side": "buy",
+  "token": "native",
+  "nRelays": 2,
+  "faultRate": 0.35,
+  "minConf": 3,
+  "manualSell": false,
+  "manualIce": true,
+  "secret": "b3cc961f38fcbbce22c6dd57e6cf9178ad3e9c4981d030c2d6f6854dd93aebc6",
+  "reqId": "aee701621d2976871d8ee5a72e3daaf6db8877763f57c5debab6329dcc7f136a",
+  "quoteId": "7681308505165e2a1fbc97aaf9689be77766b500281752884f70610da66e642a",
+  "boardSeed": "0ca4a49e90bf55e974884891df46fedcf7c7c46c46d43b1a97366df1e7eb5fff",
+  "resolverBoard": "9f51b0e9037b28c522727b97a44c6e46d23d714f00f8ae73e7ce92418daad5a4",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 1701
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "hash",
+      "expOff": -137
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "fail",
+      "how": "500"
+     },
+     {
+      "kind": "stale",
+      "back": 2,
+      "freshTs": false
+     }
+    ],
+    "act": "full",
+    "manualIce": true,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   }
+  ]
+ }
+}

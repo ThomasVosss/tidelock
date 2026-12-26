@@ -1,0 +1,22 @@
+L1c: SELL, both honest: censorship of IceRoot transactions
+property violated: L1-mixed
+smallest violating iceCensSec: 26400 s (holds at 25800 s)
+
+  init: user locks ROOT, expiry tip+144u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: refund step | resolver: funds: token lock, expiry now+18t
+      => t=2 (0.33 h) ROOT open expiry tip+138u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}
+  ice +3u fin lazy; eP in block: token lock made | user: refund step
+      => t=3 (0.50 h) ROOT open expiry tip+135u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}
+  ice +3u fin lazy | user: claims the tokens (secret out)
+      => t=4 (0.67 h) ROOT open expiry tip+132u fin=tip-4u; tokens open expiry now+16t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}
+  ice +3u fin lazy; ecP in block: tokens claimed | user: paid; waits | resolver: claims the ROOT
+      => t=5 (0.83 h) ROOT open expiry tip+129u fin=tip-4u; tokens claimed expiry now+15t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}
+  ice +3u fin lazy; icP censored | user: paid; waits | resolver: resends the ROOT claim
+      => t=6 (1.00 h) ROOT open expiry tip+126u fin=tip-4u; tokens claimed expiry now+14t; pending icP:1; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:43 evmCens:0}
+    ... the same 43 more tick(s) ...
+  ice +3u fin lazy; icP in block: ROOT claim refused | user: paid; refunds own ROOT too | resolver: resends the ROOT claim
+      => t=50 (8.33 h) ROOT open expiry tip-6u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0 irP:0; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: ROOT claim refused; irP in block: ROOT refunded | user: paid; waits
+      => t=51 (8.50 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens claimed expiry now-2t; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

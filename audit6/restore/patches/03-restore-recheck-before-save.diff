@@ -1,0 +1,12 @@
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -250,6 +250,9 @@
+   const what = summary.side === "sell" ? `Sell ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}` : `Buy ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}`;
+   const ok = window.confirm(`Restore this swap?\n\n${what}\nYour IceRoot address: ${summary.userIce}\nYour Ethereum address: ${summary.userEvm}\nResolver: ${summary.resolverEvm}\n\nYour lock was found on chain with these terms. Check that these are your addresses.`);
+   if (!ok) return hint("Not restored.", "restore-hint");
++  // Checked again now: the chain reads and the dialog took time, and save() would merge over a copy
++  // of this swap saved meanwhile (the same file in another tab), dropping what it has done since.
++  if (swaps()[rec.id]) throw new Error("This swap was saved in this browser while the backup was being checked (another tab?): open it from the list of swaps instead.");
+   save(rec);
+   hint(`Swap restored: ${what}.`, "restore-hint");
+   await openFlow(rec);

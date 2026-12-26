@@ -1,0 +1,11 @@
+R14: SELL, adversarial resolver runs the user's first relay
+property violated: S1-user-stuck
+
+  init: user locks ROOT, expiry tip+144u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 50 tick(s) with nothing but blocks ...
+  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refund step
+      => t=51 (8.50 h) ROOT open expiry tip-9u fin=tip-4u; tokens none; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... the same 58 more tick(s) ...
+  ice +3u fin lazy; irP in block: irP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refund step
+      => t=110 (18.33 h) ROOT open expiry tip-9u fin=tip-4u; tokens none; pending irP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

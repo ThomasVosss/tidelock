@@ -1,0 +1,369 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -7,7 +7,7 @@
+ // Secrets come from the environment only: RESOLVER_EVM_KEY (0x...), and RESOLVER_ICE_SEED (64 hex)
+ // or RESOLVER_ICE_PHRASE. The board key is derived from the EVM key unless RESOLVER_BOARD_KEY is set.
+ // The bot writes what it does to its state file before it does it, so a restart never locks twice.
+-import { readFileSync, existsSync, writeFileSync, renameSync, statSync } from "node:fs";
++import { readFileSync, existsSync, writeFileSync, renameSync, statSync, copyFileSync } from "node:fs";
+ import { keccak256, sha256, toBytes } from "viem";
+ import { makeRiskChecker, parseRiskList, riskIndex } from "../risk.mjs";
+ import { ESCROW_ABI, confirmationsOf, isNative, tokenBalance, evmClaim, evmClients, evmChainNow, evmNow, evmRefund, lockBlock, lockIdOf, readEvmLock, revealedSecret, ensureAllowance } from "../evm.mjs";
+@@ -30,6 +30,24 @@
+   // The same relay listed twice is asked once: agreement between a relay and itself proves nothing.
+   const apis = [...new Set(config.ice.relays)].map((u) => new IceRootApi(u, { expect }));
+   const ice = apis[0];
++  // What a signature needs (the account's next nonce, the fee context), and reads that are only
++  // hints, come from the first relay that answers: one relay down must never stop a claim or a
++  // refund that another relay can carry (the chain checks the transaction itself).
++  const firstAnswer = async (f) => {
++    let err;
++    for (const a of apis) {
++      try {
++        return await f(a);
++      } catch (e) {
++        err = e;
++      }
++    }
++    throw err;
++  };
++  const signingContext = async () => {
++    const acc = await firstAnswer((a) => a.account(iceKey.address));
++    return { nonce: acc.nextNonce, ctx: await firstAnswer((a) => a.buildContext()) };
++  };
+   const iceStatus = () => statusAgreed(apis, { maxSpread: config.ice.maxTipSpread ?? 30 });
+   const iceLock = (id) => readLockAgreed(apis, id); // before locking: every relay must agree
+   const iceLockAny = (id) => readLockAny(apis, id); // for claims and refunds: any relay that answers
+@@ -117,23 +135,30 @@
+   // parse falls back to the copy; if neither parses the resolver refuses to start rather than forget
+   // what it locked. (Before each lock the chains are searched too, so even an old copy never makes
+   // it lock twice for one hash lock.)
++  // A state file that is missing is not an empty state: a stop at the wrong moment, or a copy
++  // restored by hand, can leave only the .tmp or the .bak. The newest copy that parses is used.
+   const readState = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null);
+-  let mine;
+-  try {
+-    mine = readState(stateFile) ?? {};
+-  } catch {
++  let mine = null;
++  for (const f of [stateFile, `${stateFile}.tmp`, `${stateFile}.bak`]) {
+     try {
+-      mine = readState(`${stateFile}.bak`) ?? {};
+-      log(`state file did not parse: using ${stateFile}.bak`);
++      mine = readState(f);
+     } catch {
+-      throw new Error(`neither ${stateFile} nor its .bak parses: fix it by hand before starting`);
++      log(`${f} does not parse`);
++    }
++    if (mine) {
++      if (f !== stateFile) log(`using ${f}: ${stateFile} is missing or does not parse`);
++      break;
+     }
+   }
++  if (!mine && [stateFile, `${stateFile}.tmp`, `${stateFile}.bak`].some(existsSync)) throw new Error(`no copy of ${stateFile} parses: fix it by hand before starting`);
++  mine ??= {};
+   const save = () => {
+     const old = nowS() - 30 * 24 * 3600;
+     for (const [id, e] of Object.entries(mine)) if (e.done && (e.quotedAt ?? 0) < old) delete mine[id]; // finished a month ago
+     writeFileSync(`${stateFile}.tmp`, JSON.stringify(mine, null, 1), { mode: 0o600 });
+-    if (existsSync(stateFile)) renameSync(stateFile, `${stateFile}.bak`);
++    // The state file is replaced in one rename and never missing: the previous copy is copied to
++    // .bak first (renaming it away left no state file at all until the second rename).
++    if (existsSync(stateFile)) copyFileSync(stateFile, `${stateFile}.bak`);
+     renameSync(`${stateFile}.tmp`, stateFile);
+   };
+   const usedHashLocks = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
+@@ -141,7 +166,7 @@
+   // ------------------------------------------------------------ prices and inventory
+ 
+   async function inventory(m) {
+-    const [tokenBal, rootBal] = await Promise.all([tokenBalance(evm.pub, m.token, evm.account.address), ice.balance(iceKey.address)]);
++    const [tokenBal, rootBal] = await Promise.all([tokenBalance(evm.pub, m.token, evm.account.address), firstAnswer((a) => a.balance(iceKey.address))]);
+     // Trading native ETH: keep a reserve for gas, so the resolver can always claim and refund.
+     const reserve = isNative(m.token) ? BigInt(m.gasReserve ?? 10n ** 16n) : 0n;
+     const rootReserve = BigInt(config.rootReserve ?? "0");
+@@ -313,7 +338,7 @@
+       const open = Object.values(mine).filter((x) => !x.done && !x.userLock && nowS() <= x.quote.validUntil + timing.orderLockWindowSeconds && payerOf(x.request) === payer).length
+         + [...pending.entries()].filter(([id, p]) => id !== r.id && p.payer === payer).length;
+       if (open >= (config.maxOpenQuotesPerPayer ?? 2)) return log(`request ${r.id.slice(0, 8)}: this address already has open quotes`);
+-      const has = r.side === "sell" ? await ice.balance(r.userIce) : await tokenBalance(evm.pub, r.token, r.userEvm);
++      const has = r.side === "sell" ? await firstAnswer((a) => a.balance(r.userIce)) : await tokenBalance(evm.pub, r.token, r.userEvm);
+       if (has < (r.side === "sell" ? root : tokenAmount)) return log(`request ${r.id.slice(0, 8)}: the user does not hold what it would lock`);
+       const screened = await risk.check(r.userEvm);
+       if (!screened.ok) return log(`request ${r.id.slice(0, 8)}: ${r.userEvm} refused (${screened.reason})`);
+@@ -359,11 +384,11 @@
+   async function findUserLock(e) {
+     const o = orderOf(e.request, e.quote);
+     if (o.side === "sell") {
+-      const locks = await ice.incomingHashLocks(iceKey.address);
++      const locks = await firstAnswer((a) => a.incomingHashLocks(iceKey.address));
+       for (const l of locks) {
+         if (l.sender !== o.userIce || BigInt(l.amount) !== BigInt(o.rootAmount)) continue;
+         if (lockTaken(l.lock_id, e)) continue;
+-        const full = await ice.lock(l.lock_id);
++        const full = await firstAnswer((a) => a.lock(l.lock_id));
+         if (full && strip0x(full.hashLock) === o.hashLock) return l.lock_id;
+       }
+     } else {
+@@ -387,6 +412,13 @@
+     await pool.publish(ev).then(() => { e.posted = true; save(); }).catch((err) => log(`locked message: ${err.message}`));
+   }
+ 
++  /** The escrow lock of a sale, always with the recorded nonce and expiry (a replacement is the same lock). */
++  const lockCall = (o, e) => ({
++    address: escrow, abi: ESCROW_ABI, functionName: "lock", nonce: e.lockNonce,
++    args: [o.token, o.userEvm, BigInt(o.tokenAmount), with0x(o.hashLock), BigInt(e.lockExpiry)],
++    ...(isNative(o.token) ? { value: BigInt(o.tokenAmount) } : {}),
++  });
++
+   // SELL: the user's ROOT lock comes first; we lock tokens, then claim the ROOT with the secret.
+   async function handleSell(o, e) {
+     if (!e.lockTx) {
+@@ -434,15 +466,17 @@
+       // The lock is sent with a nonce recorded first: after a crash or an RPC error, a lock that may
+       // still be pending is recognised by its nonce and never sent twice.
+       e.lockNonce = await evm.pub.getTransactionCount({ address: evm.account.address, blockTag: "pending" });
++      e.lockExpiry = check.evmExpiry; // a replacement carries the same terms
+       e.lockTx = "pending";
+       save();
+-      const hash = await evm.wallet.writeContract({
+-        address: escrow, abi: ESCROW_ABI, functionName: "lock", nonce: e.lockNonce,
+-        args: [o.token, o.userEvm, BigInt(o.tokenAmount), with0x(o.hashLock), BigInt(check.evmExpiry)],
+-        ...(isNative(o.token) ? { value: BigInt(o.tokenAmount) } : {}),
+-      });
++      const hash = await evm.wallet.writeContract(lockCall(o, e));
+       e.lockTx = hash;
++      e.lockSentAt = Date.now();
+       save();
++      // Waited for briefly only: a lock that is slow to land (a rise in gas prices, a dropped
++      // transaction) is followed on the next ticks below, without holding up every other swap.
++      const r = await evm.pub.waitForTransactionReceipt({ hash, timeout: 20_000 }).catch(() => null);
++      if (!r) return wait(o, e, "our lock is not in a block yet");
+       const { lockId } = await lockIdOf(evm.pub, hash);
+       e.myLock = strip0x(lockId);
+       save();
+@@ -467,8 +501,35 @@
+       return;
+     }
+     if (e.lockTx && e.lockTx !== "pending" && !e.myLock) {
+-      e.myLock = strip0x((await lockIdOf(evm.pub, e.lockTx)).lockId); // recovering after a restart
+-      save();
++      // Sent, not seen in a block: found by its event (any of its replacements), or, once its nonce
++      // went to another transaction, known never to land; until then replaced with higher fees.
++      const logs = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address, recipient: o.userEvm }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
++      const hit = logs.find((x) => strip0x(x.args.hashLock) === o.hashLock);
++      if (hit) {
++        e.myLock = strip0x(hit.args.lockId);
++        e.lockTx = hit.transactionHash;
++        save();
++        log(`sell ${o.id.slice(0, 8)}: locked ${o.tokenAmount} token units for the user, lock ${e.myLock.slice(0, 10)}`);
++      } else {
++        const mined = await evm.pub.getTransactionCount({ address: evm.account.address, blockTag: "latest" });
++        if (e.lockNonce != null && mined > e.lockNonce) {
++          e.lockTx = null; // the nonce went to something else: nothing of ours can land any more
++          save();
++          return wait(o, e, "our lock never landed; deciding again");
++        }
++        if (e.lockNonce != null && e.lockExpiry != null && Date.now() - (e.lockSentAt ?? 0) > 90_000) {
++          const fees = await evm.pub.estimateFeesPerGas().catch(() => ({}));
++          const bump = (x) => (BigInt(x) * 125n) / 100n;
++          const tip = [fees.maxPriorityFeePerGas ?? 10n ** 9n, e.lockFees ? bump(e.lockFees.tip) : 0n].reduce((a, b) => (a > b ? a : b));
++          const max = [fees.maxFeePerGas ?? 2n * tip, e.lockFees ? bump(e.lockFees.max) : 0n, tip].reduce((a, b) => (a > b ? a : b));
++          e.lockFees = { tip: tip.toString(), max: max.toString() };
++          e.lockSentAt = Date.now();
++          save();
++          e.lockTx = await evm.wallet.writeContract({ ...lockCall(o, e), maxFeePerGas: max, maxPriorityFeePerGas: tip }).catch((err) => (log(`sell ${o.id.slice(0, 8)}: replacing our lock: ${err.shortMessage ?? err.message}`), e.lockTx));
++          save();
++        }
++        return wait(o, e, "our lock is not in a block yet");
++      }
+     }
+     if (e.myLock) await postLocked(e);
+     if (e.myLock && !e.claimTx) {
+@@ -479,16 +540,20 @@
+         const lock = await iceLockAny(e.userLock);
+         const tip = await statusAny(apis);
+         if (!lock) return wait(o, e, "no relay shows the user's lock");
+-        if (lock.state === "open") {
++        // A relay that says the lock is closed decides nothing alone (it may lag or lie, and the
++        // relay that would contradict it may be down): only every relay agreeing does. Until then
++        // the claim is sent; a claim of a lock already closed is refused by the chain, harmlessly.
++        const closed = lock.state === "open" ? null : await iceLock(e.userLock).catch(() => null);
++        if (lock.state === "open" || !closed || closed.state === "open") {
+           if (tip.height > iceClaimDeadline(lock, timing)) log(`sell ${o.id.slice(0, 8)}: late claim, height ${tip.height} past the aim ${iceClaimDeadline(lock, timing)}`);
+-          const acc = await ice.account(iceKey.address);
+-          const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
++          const sc = await signingContext();
++          const signed = core.htlcClaim(chain, iceKey, sc.nonce, sc.ctx, { lockId: e.userLock, secret: e.secret });
+           e.claimTx = signed.id;
+           e.claimSentAt = Date.now();
+           save();
+           await iceSubmit(signed.bytes);
+           log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed.id.slice(0, 10)}`);
+-        } else e.claimTx = `already ${lock.state}`;
++        } else e.claimTx = `already ${closed.state}`;
+         save();
+       } else {
+         const l = await readEvmLock(evm.pub, escrow, with0x(e.myLock));
+@@ -499,6 +564,16 @@
+         }
+       }
+     }
++    if (e.refundTx && !e.refundConfirmed) {
++      // Our refund counts only once it is deep enough; one dropped by a reorganization is sent again.
++      const l = await readEvmLock(evm.pub, escrow, with0x(e.myLock));
++      if (l?.state === 3) e.refundConfirmed = (await closedDepth("Refunded", e.myLock)) >= (config.evm.minConfirmations ?? 12);
++      else if (l?.state === 1) {
++        log(`sell ${o.id.slice(0, 8)}: our refund is no longer on chain; refunding again`);
++        e.refundTx = null;
++      }
++      save();
++    }
+     if (e.claimTx && !e.claimConfirmed && !String(e.claimTx).startsWith("already")) {
+       const agreed = await iceLock(e.userLock).catch(() => null);
+       const tip = await iceStatus().catch(() => null);
+@@ -509,8 +584,8 @@
+       else if (seen?.state === "open" && Date.now() - (e.claimSentAt ?? 0) > 30_000) {
+         // Not in a block after a minute: the pool may have dropped it. A second claim of the same
+         // lock is harmless (the chain takes one), so sign it again with a fresh nonce.
+-        const acc = await ice.account(iceKey.address);
+-        const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
++        const sc = await signingContext();
++        const signed = core.htlcClaim(chain, iceKey, sc.nonce, sc.ctx, { lockId: e.userLock, secret: e.secret });
+         e.claimSentAt = Date.now();
+         await iceSubmit(signed.bytes).catch((err) => log(`resubmit: ${err.message}`));
+       }
+@@ -552,17 +627,17 @@
+       if (!check.ok) return wait(o, e, check.reason);
+       if (!(await stillPriced(o, e))) return wait(o, e, "the price moved too far since the quote");
+       // Already locked ROOT for this hash lock (a state file restored from an older copy)? Adopt it.
+-      for (const l of await ice.incomingHashLocks(o.userIce)) {
++      for (const l of await firstAnswer((a) => a.incomingHashLocks(o.userIce))) {
+         if (l.sender !== iceKey.address) continue;
+-        const full = await ice.lock(l.lock_id).catch(() => null);
++        const full = await firstAnswer((a) => a.lock(l.lock_id)).catch(() => null);
+         if (full && strip0x(full.hashLock) === o.hashLock) {
+           e.myLock = l.lock_id;
+           save();
+           return wait(o, e, "found an earlier ROOT lock of ours for this swap");
+         }
+       }
+-      const acc = await ice.account(iceKey.address);
+-      const signed = core.htlcLock(chain, iceKey, acc.nextNonce, await ice.buildContext(), {
++      const sc = await signingContext();
++      const signed = core.htlcLock(chain, iceKey, sc.nonce, sc.ctx, {
+         recipient: o.userIce, amount: BigInt(o.rootAmount), hashLock: o.hashLock, expiryHeight: check.iceExpiryHeight,
+       });
+       e.myLock = signed.lockId; // the lock id is the transaction id: known before it is sent
+@@ -598,17 +673,90 @@
+         } else e.claimTx = `already ${userLock?.state}`;
+         save();
+       } else if (lock?.state === "open" && lock.expiryFinal && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
+-        const acc = await ice.account(iceKey.address);
+-        const signed = core.htlcRefund(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.myLock });
++        const sc = await signingContext();
++        const signed = core.htlcRefund(chain, iceKey, sc.nonce, sc.ctx, { lockId: e.myLock });
+         e.refundTx = signed.id;
+         e.refundSentAt = Date.now();
+         save();
+         await iceSubmit(signed.bytes);
+         log(`buy ${o.id.slice(0, 8)}: the user never claimed; ROOT refunded`);
+-      } else if (lock?.state === "refunded") {
+-        e.refundConfirmed = true;
++      } else if (lock?.state === "refunded" && (await iceLock(e.myLock).catch(() => null))?.state === "refunded") {
++        e.refundConfirmed = true; // every relay agrees: one relay saying so is not enough
+       }
+     }
++    if (e.claimTx && !e.claimConfirmed && !String(e.claimTx).startsWith("already")) {
++      // Our claim of the user's tokens counts only once it is deep enough: a reorganization that
++      // drops it reopens the lock, and the claim is sent again while the lock can still be claimed.
++      const ul = await readEvmLock(evm.pub, escrow, with0x(e.userLock));
++      if (ul?.state === 2) e.claimConfirmed = (await closedDepth("Claimed", e.userLock)) >= (config.evm.minConfirmations ?? 12);
++      else if (ul?.state === 1) {
++        log(`buy ${o.id.slice(0, 8)}: our claim is no longer on chain; claiming again`);
++        e.claimTx = null;
++      } else if (ul?.state === 3) e.claimConfirmed = true; // refunded by the user: nothing left to do
++      save();
++    }
++  }
++
++  /** Confirmations of the block that closed an escrow lock (its Claimed or Refunded event), 0 if none. */
++  async function closedDepth(eventName, lockId) {
++    const logs = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName, args: { lockId: with0x(lockId) }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
++    return logs.length ? confirmationsOf(evm.pub, logs[0].blockNumber) : 0;
++  }
++
++  // ------------------------------------------------------------ recovery from the chains
++
++  /**
++   * A state file restored from an older copy (or lost) does not know the swaps made since. Our own
++   * locks are on chain: each one with a hash lock we have no record of becomes a swap to follow
++   * again, so the other side is claimed once the secret is public and ours is refunded at expiry.
++   */
++  async function recoverFromChain() {
++    const known = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
++    const base = { escrow, evmChainId: config.evm.chainId };
++    // sales: our escrow locks (open, or claimed by the user: then the ROOT is still to be claimed)
++    const ours = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
++    let incoming = null;
++    for (const x of ours) {
++      const h = strip0x(x.args.hashLock);
++      if (known.has(h)) continue;
++      const l = await readEvmLock(evm.pub, escrow, x.args.lockId);
++      if (!l || l.state === 3) continue;
++      incoming ??= await firstAnswer((a) => a.incomingHashLocks(iceKey.address));
++      for (const il of incoming) {
++        const full = await firstAnswer((a) => a.lock(il.lock_id)).catch(() => null);
++        if (!full || strip0x(full.hashLock) !== h) continue;
++        const id = `recovered-${h.slice(0, 16)}`;
++        mine[id] = {
++          request: { ...base, id, side: "sell", rootAmount: full.amount.toString(), userIce: full.sender, userEvm: x.args.recipient, token: x.args.token, hashLock: h },
++          quote: { tokenAmount: x.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
++          commit: {}, quotedAt: nowS(), userLock: il.lock_id, lockSeen: true, lockTx: x.transactionHash, myLock: strip0x(x.args.lockId), recovered: true,
++        };
++        known.add(h);
++        usedHashLocks.add(h);
++        log(`recovered a sale from the chains: our lock ${strip0x(x.args.lockId).slice(0, 10)}, the user's ${il.lock_id.slice(0, 10)}`);
++        break;
++      }
++    }
++    // purchases: our open ROOT locks, against the user's escrow lock for us with the same hash lock
++    let theirs = null;
++    for (const ol of await firstAnswer((a) => a.outgoingHashLocks(iceKey.address))) {
++      const full = await firstAnswer((a) => a.lock(ol.lock_id)).catch(() => null);
++      const h = full && strip0x(full.hashLock);
++      if (!h || known.has(h)) continue;
++      theirs ??= await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { recipient: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
++      const ul = theirs.find((x) => strip0x(x.args.hashLock) === h);
++      if (!ul) continue;
++      const id = `recovered-${h.slice(0, 16)}`;
++      mine[id] = {
++        request: { ...base, id, side: "buy", rootAmount: full.amount.toString(), userIce: full.recipient, userEvm: ul.args.sender, token: ul.args.token, hashLock: h },
++        quote: { tokenAmount: ul.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
++        commit: {}, quotedAt: nowS(), userLock: strip0x(ul.args.lockId), lockSeen: true, myLock: ol.lock_id, onChain: true, recovered: true,
++      };
++      known.add(h);
++      usedHashLocks.add(h);
++      log(`recovered a purchase from the chains: our ROOT lock ${ol.lock_id.slice(0, 10)}, the user's ${strip0x(ul.args.lockId).slice(0, 10)}`);
++    }
++    save();
+   }
+ 
+   // ------------------------------------------------------------ the loop
+@@ -658,7 +806,7 @@
+         }
+         if (o.side === "sell") await handleSell(o, e);
+         else await handleBuy(o, e);
+-        if (e.claimConfirmed || (e.claimTx && o.side === "buy") || e.refundConfirmed || (e.refundTx && o.side === "sell") || String(e.claimTx ?? "").startsWith("already")) e.done = true;
++        if (e.claimConfirmed || e.refundConfirmed || String(e.claimTx ?? "").startsWith("already")) e.done = true;
+       } catch (err) {
+         log(`swap ${o.id.slice(0, 8)}: ${err.message}`);
+       }
+@@ -675,6 +823,7 @@
+     caps.set(m.token.toLowerCase(), cap);
+     await ensureAllowance(evm, m.token, escrow, 2n ** 255n); // once: the escrow may pull this resolver's tokens for its own locks
+   }
++  await recoverFromChain().catch((err) => log(`recovering from the chains: ${err.message}`));
+   await pool.ready();
+   const since = nowS() - 120; // requests from before a restart are not answered: their users moved on
+   const closeReq = pool.subscribe([{ kinds: [KIND.REQUEST], "#t": [marketTag(market)], since }], (ev) => onRequest(ev).catch((err) => log(`request: ${err.message}`)));

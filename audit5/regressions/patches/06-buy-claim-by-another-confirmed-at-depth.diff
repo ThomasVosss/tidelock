@@ -1,0 +1,13 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -751,6 +751,10 @@
+         if (userLock?.state === 1) {
+           e.claimTx = await evmClaim(evm, escrow, with0x(e.userLock), with0x(e.secret));
+           log(`buy ${o.id.slice(0, 8)}: claimed the user's tokens, tx ${e.claimTx.slice(0, 10)}`);
++        } else if (userLock?.state === 2) {
++          // Paid, but by someone else's claim: it must reach the same depth as ours before the swap
++          // ends (the block below drops the marker and claims again if a reorganization undoes it).
++          e.claimTx = "claimed by another";
+         } else e.claimTx = `already ${userLock?.state}`;
+         save();
+       } else if (lock?.state === "open" && lock.expiryFinal && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {

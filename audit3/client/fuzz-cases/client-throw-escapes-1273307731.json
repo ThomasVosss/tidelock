@@ -1,0 +1,127 @@
+{
+ "kind": "throw-escapes",
+ "run": {
+  "seed": 1273307731,
+  "side": "sell",
+  "token": "usdc",
+  "nRelays": 3,
+  "faultRate": 0.6,
+  "minConf": 3,
+  "manualSell": false,
+  "manualIce": false,
+  "secret": "70e3b509d4f5084aa76a3c124eeddc742cde73d7438e482427042ae6687f1211",
+  "reqId": "a21b4ccf2fe55e202b9a690d77576eac90a8bb8ba47c13004bc8adcd5b6ef0fe",
+  "quoteId": "9450676f96f06d539e296760f6bf4b81ca831c54ec44f351b5b6807724c75982",
+  "boardSeed": "9c871d9a7071288d7abbe31ce72626a35ab82e1ca6d515a5453cd7739789cc4b",
+  "resolverBoard": "78acd8f5f91835a3554d9e5af4cef0eb6d4e1300cedcce076f4a7cfa7f9ccd42",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 45
+    },
+    "blockRate": 1,
+    "lag": 0,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "stale",
+      "back": 6,
+      "freshTs": false
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "fail",
+      "how": "html"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": true
+   },
+   {
+    "i": 1,
+    "time": {
+     "dt": 116
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "honest",
+      "expOff": -184
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "stale",
+      "back": 5,
+      "freshTs": true
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "lie",
+      "target": "status",
+      "field": "chain_id",
+      "value": null
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": false
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 53
+    },
+    "blockRate": 0.5,
+    "lag": null,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "lie",
+      "target": "lock",
+      "lockRef": "any",
+      "field": "expiry_final",
+      "value": null
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "stale",
+      "back": 2,
+      "freshTs": true
+     }
+    ],
+    "act": "ice",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": false
+   }
+  ]
+ }
+}

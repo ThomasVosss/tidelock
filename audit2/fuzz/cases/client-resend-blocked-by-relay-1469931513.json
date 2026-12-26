@@ -1,0 +1,127 @@
+{
+ "kind": "resend-blocked-by-relay",
+ "run": {
+  "seed": 1469931513,
+  "side": "sell",
+  "token": "usdc",
+  "nRelays": 3,
+  "faultRate": 0.15,
+  "minConf": 1,
+  "manualSell": false,
+  "manualIce": true,
+  "secret": "fa4842ae097fded96fca13199fa1f2515c1794c1615d29cb6b9aa32d60011ede",
+  "reqId": "14bed854be9c18a89906bd39af09901d63f9622d4ac3da7ea42f42fb60de668e",
+  "quoteId": "303128c2cb3d9563eb8e5fc319d62a2ed94c610120452fedf115f3ebf90fc43f",
+  "boardSeed": "c0fb7279302cbb5be3dea6cab892c9bf31242277d60c1d0194d5063b7c2e01a6",
+  "resolverBoard": "082b317bf0cd52255306f66d8237bda6e6ee5445ab97e08c868ec50fa4dc080e",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 5
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "amountMore",
+      "expOff": -13
+     },
+     {
+      "a": "locked",
+      "ref": "last",
+      "signer": "resolver"
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "fail",
+      "how": "net"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "fail",
+      "how": "net"
+     }
+    ],
+    "act": "ice",
+    "manualIce": true,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   },
+   {
+    "i": 1,
+    "time": {
+     "dt": 639
+    },
+    "blockRate": 1,
+    "lag": 8,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "evm",
+    "manualIce": true,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": "after",
+    "checkPub": false,
+    "reload": true
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 241
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "locked",
+      "ref": "last",
+      "signer": "resolver"
+     }
+    ],
+    "greedy": false,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "fail",
+      "how": "net"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": true,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": "after",
+    "checkPub": false,
+    "reload": true
+   }
+  ]
+ }
+}

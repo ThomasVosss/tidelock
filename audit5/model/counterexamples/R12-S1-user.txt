@@ -1,0 +1,17 @@
+R12: BUY, adversarial resolver runs the user's first relay (keySigner's m.ice)
+property violated: S1-user
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u
+      => t=1 (0.17 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+71t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: claims the ROOT (secret out)
+      => t=3 (0.50 h) ROOT open expiry tip+30u fin=tip-4u; tokens open expiry now+69t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim
+      => t=4 (0.67 h) ROOT open expiry tip+27u fin=tip-4u; tokens open expiry now+68t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... the same 9 more tick(s) ...
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim | adversary: claims the tokens with the secret
+      => t=14 (2.33 h) ROOT open expiry tip-3u fin=tip-4u; tokens claimed expiry now+58t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: waits | adversary: refunds its ROOT
+      => t=15 (2.50 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens claimed expiry now+57t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

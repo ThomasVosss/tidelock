@@ -1,0 +1,37 @@
+--- a/src/iceroot/api.mjs
++++ b/src/iceroot/api.mjs
+@@ -186,11 +186,11 @@
+    * Open hash locks where the account is the recipient, every page (the node lists them oldest
+    * first, 100 a page: reading one page lets old dust locks hide new ones). Up to `max` locks.
+    */
+-  async incomingHashLocks(address, { max = 5000 } = {}) {
++  async incomingHashLocks(address, { max = 5000, state = "open" } = {}) {
+     const all = [];
+     let offset = 0;
+     while (all.length < max) {
+-      const out = await this.#call("/account/locks", { account_identifier: { address }, role: "recipient", kind: "htlc", state: "open", limit: 100, offset });
++      const out = await this.#call("/account/locks", { account_identifier: { address }, role: "recipient", kind: "htlc", ...(state ? { state } : {}), limit: 100, offset });
+       all.push(...(out.locks ?? []));
+       if (out.next_offset == null || !out.locks?.length || out.next_offset <= offset) break;
+       offset = out.next_offset;
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -552,13 +552,16 @@
+       if (!check.ok) return wait(o, e, check.reason);
+       if (!(await stillPriced(o, e))) return wait(o, e, "the price moved too far since the quote");
+       // Already locked ROOT for this hash lock (a state file restored from an older copy)? Adopt it.
+-      for (const l of await ice.incomingHashLocks(o.userIce)) {
++      // Every state, not only open: after a restore from an older copy, the earlier lock may already
++      // be claimed by the user (its secret is public) or refunded. Both mean: never lock again.
++      for (const l of await ice.incomingHashLocks(o.userIce, { state: null })) {
+         if (l.sender !== iceKey.address) continue;
+         const full = await ice.lock(l.lock_id).catch(() => null);
+         if (full && strip0x(full.hashLock) === o.hashLock) {
+           e.myLock = l.lock_id;
++          e.onChain = true; // read from the chain: the claim step then reads its secret if claimed
+           save();
+-          return wait(o, e, "found an earlier ROOT lock of ours for this swap");
++          return wait(o, e, `found an earlier ROOT lock of ours for this swap (${full.state})`);
+         }
+       }
+       const acc = await ice.account(iceKey.address);

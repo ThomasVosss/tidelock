@@ -1,0 +1,56 @@
+--- a/src/resolver/bot.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 19:56:43.641022828 +0100
+@@ -517,7 +517,10 @@
+       // The cap is per paying address (the one that must hold the funds), never per address merely
+       // named: a sale names an Ethereum recipient that anyone could fill with someone else's address,
+       // so counting it would let a stranger use up that person's quotes.
+-      const open = Object.values(mine).filter((x) => !x.done && !x.userLock && nowS() <= x.quote.validUntil + timing.orderLockWindowSeconds && payerOf(x.request) === payer).length
++      // A take whose lock was never seen to match its order (a made-up id, a lock in another asset)
++      // still counts until it is released: taking a quote must not free the payer's place.
++      const unseen = (x) => x.userLock && !x.lockSeen && !x.myLock && !x.lockTx && nowS() <= x.quote.validUntil + timing.orderLockWindowSeconds + (config.lockSeenGraceSeconds ?? 600);
++      const open = Object.values(mine).filter((x) => !x.done && !x.released && (!x.userLock ? nowS() <= x.quote.validUntil + timing.orderLockWindowSeconds : unseen(x)) && payerOf(x.request) === payer).length
+         + [...pending.entries()].filter(([id, p]) => id !== r.id && p.payer === payer).length;
+       if (open >= (config.maxOpenQuotesPerPayer ?? 2)) return log(`request ${r.id.slice(0, 8)}: this address already has open quotes`);
+       const has = r.side === "sell" ? await ice.balance(r.userIce) : await tokenBalance(evm.pub, r.token, r.userEvm);
+@@ -611,7 +614,10 @@
+         return wait(o, e, `the user's lock is ${lock.state}`);
+       }
+       const tip = await iceStatus();
+-      if (lock && !e.lockSeen && lock.sender === o.userIce && lock.recipient === iceKey.address && lock.amount === BigInt(o.rootAmount) && strip0x(lock.hashLock) === o.hashLock) {
++      // "Seen" (counted as taken, outside maxUntakenShare) only for a lock that would pass every
++      // term of the funding check once final: kind, asset, parties, amount, hash lock and expiry. A
++      // lock of another asset, or one that expires too soon, stays an untaken quote.
++      if (lock && !e.lockSeen && Number.isSafeInteger(lock.createdHeight) && resolverChecksUserIceLock({ order: o, lock, tip: { ...tip, finalizedHeight: Math.max(lock.createdHeight, tip.finalizedHeight ?? 0) }, timing, nowSeconds: 0 }).ok) {
+         e.lockSeen = true;
+         save();
+       }
+@@ -778,7 +784,10 @@
+         return wait(o, e, "that lock already backs another swap");
+       }
+       const block = await lockBlock(evm.pub, escrow, userLock, BigInt(config.evm.fromBlock ?? 0));
+-      if (evmLockView && evmLockView.state === 1 && !e.lockSeen && sameEvm(evmLockView.sender, o.userEvm) && sameEvm(evmLockView.recipient, evm.account.address) && strip0x(evmLockView.hashLock) === o.hashLock && BigInt(evmLockView.amount) >= BigInt(o.tokenAmount)) {
++      // "Seen" only for a lock that passes every static term of the funding check (token included:
++      // a few wei of ETH must not stand for a USDC amount), confirmations aside.
++      const nowChain = await evmNow(evm.pub);
++      if (evmLockView && evmLockView.state === 1 && !e.lockSeen && resolverChecksUserEvmLock({ order: o, evmLock: evmLockView, nowSeconds: nowChain, confirmations: Number.MAX_SAFE_INTEGER, timing, minConfirmations: 0, iceTip: { height: 0, lowHeight: 0 } }).ok) {
+         e.lockSeen = true;
+         save();
+       }
+@@ -801,7 +810,16 @@
+         order: o, evmLock: evmLockView, nowSeconds: await evmNow(evm.pub), confirmations: (await confirmationsOf(evm.pub, block)) - 1,
+         timing, minConfirmations: config.evm.minConfirmations ?? 12, iceTip,
+       });
+-      if (!check.ok) return wait(o, e, check.reason);
++      if (!check.ok) {
++        // A lock that can never pass (another token, less than quoted, too short) frees the inventory
++        // once the quote can no longer be taken, as on a sale; one only waiting for confirmations is
++        // waited for.
++        if (!/waiting for confirmations/.test(check.reason) && nowS() > e.quote.validUntil + timing.orderLockWindowSeconds + (config.lockSeenGraceSeconds ?? 600)) {
++          e.released = true;
++          e.done = true;
++        }
++        return wait(o, e, check.reason);
++      }
+       if (!(await stillPriced(o, e))) return wait(o, e, "the price moved too far since the quote");
+       // Already locked ROOT for this hash lock (a state file restored from an older copy)? Adopt it.
+       // The node lists OPEN locks only (/account/locks has no other state), so a lock the user has

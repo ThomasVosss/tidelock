@@ -1,0 +1,10 @@
+Tidelock
+Copyright (c) 2026 The Tidelock contributors. Licensed under the MIT License (LICENSE).
+
+This project includes the IceRoot SDK core (src/iceroot/wasm/iceroot_sdk_ffi.wasm), from
+github.com/iceroot-network/sdk-go, licensed under the Apache License 2.0. See
+src/iceroot/wasm/LICENSE-sdk, NOTICE-sdk and SOURCE.
+
+"IceRoot" and "ROOT" are trademarks of their owner. They are used here only to name the network
+and its unit ("works with the IceRoot network"). This project is not affiliated with, sponsored
+by or endorsed by the IceRoot team.

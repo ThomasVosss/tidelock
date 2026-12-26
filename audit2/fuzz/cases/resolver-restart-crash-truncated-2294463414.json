@@ -1,0 +1,513 @@
+{
+ "kind": "restart-crash-truncated",
+ "run": {
+  "seed": 2294463414,
+  "nUsers": 6,
+  "faultRate": 0,
+  "inventory": "normal",
+  "steps": [
+   {
+    "i": 0,
+    "acts": [
+     {
+      "a": "take",
+      "which": 95,
+      "lockRef": "own"
+     },
+     {
+      "a": "take",
+      "which": 62,
+      "lockRef": "own"
+     }
+    ],
+    "time": 1272,
+    "blockRate": 0,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 1,
+    "acts": [
+     {
+      "a": "claim",
+      "which": 84,
+      "when": "now"
+     }
+    ],
+    "time": 70,
+    "blockRate": 1,
+    "lag": 1,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 2
+   },
+   {
+    "i": 2,
+    "acts": [
+     {
+      "a": "lock",
+      "which": 14,
+      "variant": "ok"
+     },
+     {
+      "a": "take",
+      "which": 26,
+      "lockRef": "other"
+     }
+    ],
+    "time": 44,
+    "blockRate": 1,
+    "lag": 1,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 3,
+    "acts": [
+     {
+      "a": "lock",
+      "which": 4,
+      "variant": "ok"
+     },
+     {
+      "a": "request",
+      "user": 1,
+      "side": "sell",
+      "hash": "new",
+      "amount": "ok",
+      "ttl": 900
+     }
+    ],
+    "time": 248,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 4,
+    "acts": [
+     {
+      "a": "lock",
+      "which": 64,
+      "variant": "ok"
+     }
+    ],
+    "time": 30,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 5,
+    "acts": [
+     {
+      "a": "take",
+      "which": 48,
+      "lockRef": "own"
+     }
+    ],
+    "time": 95,
+    "blockRate": 0.6,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": "truncated",
+    "ticks": 2
+   },
+   {
+    "i": 6,
+    "acts": [
+     {
+      "a": "lock",
+      "which": 71,
+      "variant": "unfinal"
+     },
+     {
+      "a": "lock",
+      "which": 49,
+      "variant": "ok"
+     }
+    ],
+    "time": 8,
+    "blockRate": 1,
+    "lag": 80,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 7,
+    "acts": [
+     {
+      "a": "take",
+      "which": 16,
+      "lockRef": "own"
+     },
+     {
+      "a": "claim",
+      "which": 27,
+      "when": "now"
+     },
+     {
+      "a": "lock",
+      "which": 69,
+      "variant": "ok"
+     }
+    ],
+    "time": 70,
+    "blockRate": 0.6,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 2
+   },
+   {
+    "i": 8,
+    "acts": [
+     {
+      "a": "request",
+      "user": 0,
+      "side": "buy",
+      "hash": "new",
+      "amount": "ok",
+      "ttl": 60
+     }
+    ],
+    "time": 8,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 2
+   },
+   {
+    "i": 9,
+    "acts": [
+     {
+      "a": "claim",
+      "which": 49,
+      "when": "now"
+     },
+     {
+      "a": "request",
+      "user": 3,
+      "side": "sell",
+      "hash": "new",
+      "amount": "ok",
+      "ttl": 60
+     }
+    ],
+    "time": 110,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 10,
+    "acts": [
+     {
+      "a": "lock",
+      "which": 24,
+      "variant": "ok"
+     }
+    ],
+    "time": 173,
+    "blockRate": 1,
+    "lag": 6,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 11,
+    "acts": [
+     {
+      "a": "take",
+      "which": 36,
+      "lockRef": "own"
+     }
+    ],
+    "time": 235,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 2
+   },
+   {
+    "i": 12,
+    "acts": [
+     {
+      "a": "lock",
+      "which": 88,
+      "variant": "ok"
+     },
+     {
+      "a": "take",
+      "which": 28,
+      "lockRef": "own"
+     }
+    ],
+    "time": 1273,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 13,
+    "acts": [
+     {
+      "a": "take",
+      "which": 1,
+      "lockRef": "predicted"
+     },
+     {
+      "a": "request",
+      "user": 3,
+      "side": "sell",
+      "hash": "shared",
+      "amount": "ok",
+      "ttl": 900
+     }
+    ],
+    "time": 4,
+    "blockRate": 0,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 14,
+    "acts": [
+     {
+      "a": "request",
+      "user": 5,
+      "side": "buy",
+      "hash": "new",
+      "amount": "big",
+      "ttl": 900
+     }
+    ],
+    "time": 4,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 15,
+    "acts": [
+     {
+      "a": "take",
+      "which": 65,
+      "lockRef": "own"
+     }
+    ],
+    "time": 2,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   },
+   {
+    "i": 16,
+    "acts": [
+     {
+      "a": "take",
+      "which": 32,
+      "lockRef": "other"
+     }
+    ],
+    "time": 714,
+    "blockRate": 1,
+    "lag": null,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "restart": null,
+    "ticks": 1
+   }
+  ]
+ }
+}

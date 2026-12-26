@@ -1,0 +1,90 @@
+diff --git a/web/app.mjs b/web/app.mjs
+index 1a0ba3c..c21f00d 100644
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -52,7 +52,12 @@ function download(name, text, type = "application/json") {
+   a.click();
+   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+ }
+-const swaps = () => load("swaps", {});
++// Records are read defensively: another tab of an older version, or anything else that wrote to this
++// origin, must not stop the page (a record that cannot be shown is skipped, never fatal).
++const swaps = () => {
++  const all = load("swaps", {});
++  return all && typeof all === "object" && !Array.isArray(all) ? Object.fromEntries(Object.entries(all).filter(([, r]) => r && typeof r === "object" && r.request && typeof r.request === "object")) : {};
++};
+ // Facts that only ever become true (or grow): a save never takes them back, whichever tab or copy
+ // of the record writes last.
+ function merge(prev, rec) {
+@@ -128,8 +133,8 @@ async function init() {
+   $("chainalysis-key").value = load("chainalysisKey", "");
+   $("chainalysis-key").onchange = () => { keep("chainalysisKey", $("chainalysis-key").value.trim()); m.risk = buildRisk(); };
+   fetchLists();
+-  for (const b of $("ice-mode").querySelectorAll("button")) b.onclick = () => setIceMode(b.dataset.mode);
+-  if (cfg.ice.allowTestKey && load("iceMode", "wallet") === "key") await setIceMode("key");
++  for (const b of $("ice-mode").querySelectorAll("button")) b.onclick = () => setIceMode(b.dataset.mode).catch(() => {}); // the reason is shown in the key's box
++  if (cfg.ice.allowTestKey && load("iceMode", "wallet") === "key") await setIceMode("key").catch(() => {});
+   setSide("sell");
+   renderHistory();
+   if (window.ethereum) {
+@@ -266,19 +271,36 @@ async function ensureTestKey() {
+   const { loadCoreWeb } = await import("../src/iceroot/core-web.mjs");
+   const core = await loadCoreWeb("iceroot_sdk_ffi.wasm");
+   const chain = core.loadChain({ network: JSON.stringify(cfg.ice.network), chainId: cfg.ice.chainId, genesisHash: cfg.ice.genesisHash, relays: cfg.ice.relays });
+-  let seed = load("testSeed", null);
+-  if (!seed) {
+-    seed = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+-    keep("testSeedRestored", false);
+-    keep("testSeed", seed);
++  // A key is shown (and can be funded) only once this browser has saved it: a key it did not keep
++  // would be gone at the next load, with whatever was sent to it. One tab at a time makes it, and
++  // whatever is saved when it is done is the key, so two tabs never end up with two keys.
++  let seed;
++  try {
++    seed = await (navigator.locks ? navigator.locks.request("tidelock-test-key", makeOrLoadSeed) : makeOrLoadSeed());
++  } catch (e) {
++    $("test-key").replaceChildren(el("div", { class: "r" }, el("span", { class: "k" }, "Key"), el("span", { class: "v" }, e.message), el("span")));
++    throw e;
+   }
+   testKey = { core, chain, key: core.keyFromSeed(chain, seed), seed };
+   renderTestKey();
+ }
+ 
++function makeOrLoadSeed() {
++  const saved = load("testSeed", null);
++  if (saved) return saved;
++  const seed = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
++  if (!keep("testSeedRestored", false) || !keep("testSeed", seed) || load("testSeed", null) !== seed) {
++    throw new Error("This browser could not save a test key (storage full or disabled for this site), so none was made: a key it cannot keep would be lost at the next load. Free some space for this site, or allow it to store data, and try again.");
++  }
++  return seed;
++}
++
+ async function renderTestKey() {
+   const bal = await ice.balance(testKey.key.address).catch(() => null);
++  // Another tab, or a cleared site storage, may have replaced or removed the saved key meanwhile.
++  const lost = load("testSeed", null) !== testKey.seed;
+   $("test-key").replaceChildren(
++    ...(lost ? [el("div", { class: "r" }, el("span", { class: "k" }, "Warning"), el("span", { class: "v" }, "This browser no longer holds this key (its storage was cleared or replaced). Download its backup now and fund nothing more."), el("span"))] : []),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Address"), el("span", { class: "v" }, testKey.key.address), copyBtn(testKey.key.address)),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Balance"), el("span", { class: "v" }, bal == null ? "unknown" : rootFmt(bal)), el("button", { class: "copy", type: "button", onclick: renderTestKey }, "refresh")),
+     ...(load("testSeedRestored", false) ? [el("div", { class: "r" }, el("span", { class: "k" }, "Origin"), el("span", { class: "v" }, "restored from a backup file: whoever has that file can spend from this key. Do not fund it; finish its swaps and send its ROOT to your own wallet."), el("span"))] : []),
+@@ -682,10 +704,14 @@ function renderHistory() {
+   const all = Object.values(swaps()).filter((r) => r.quote).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20);
+   $("history").hidden = all.length === 0;
+   $("history-list").replaceChildren(...all.map((r) => {
+-    const t = tokenOf(r.request.token) ?? r.tokenInfo;
+-    return el("li", { onclick: () => openFlow(r) },
+-      el("span", {}, `${r.side === "sell" ? "Sell" : "Buy"} ${rootFmt(r.request.rootAmount)} · ${tokFmt(r.quote.tokenAmount, t)}`),
+-      el("span", { class: r.state === "completed" ? "status ok" : ["refund_due", "refunded"].includes(r.state) ? "status warn" : "status" }, r.state.replace(/_/g, " ")));
++    try {
++      const t = tokenOf(r.request.token) ?? r.tokenInfo;
++      return el("li", { onclick: () => openFlow(r) },
++        el("span", {}, `${r.side === "sell" ? "Sell" : "Buy"} ${rootFmt(r.request.rootAmount)} · ${tokFmt(r.quote.tokenAmount, t)}`),
++        el("span", { class: r.state === "completed" ? "status ok" : ["refund_due", "refunded"].includes(r.state) ? "status warn" : "status" }, String(r.state).replace(/_/g, " ")));
++    } catch {
++      return el("li", {}, el("span", {}, `A swap record this page cannot read (${String(r.id ?? "").slice(0, 10)}…)`), el("span", { class: "status warn" }, "unreadable"));
++    }
+   }));
+ }
+ 

@@ -1,0 +1,10 @@
+G13: SELL, adversarial resolver, mainnet page (64 confirmations): reorganization of 64 blocks
+property violated: S1-user
+
+  init: user locks ROOT, expiry tip+144u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: refund step | adversary: locks tokens, expiry now+8t
+      => t=1 (0.17 h) ROOT open expiry tip+141u fin=tip-4u; tokens open expiry now+8t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: claims the tokens at exactly 64 confirmations; a 64-block reorganization removes the token lock and the resolver replaces its transaction | adversary: claims the ROOT with the secret
+      => t=3 (0.50 h) ROOT claimed expiry tip+135u fin=tip-4u; tokens none; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

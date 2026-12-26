@@ -1,0 +1,9 @@
+R7: BUY, adversarial resolver runs the user's only relay (testnet configuration)
+property violated: S2
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u
+      => t=1 (0.17 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+71t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: claims the ROOT (secret out) on a forged lock [forged-lock]
+      => t=2 (0.33 h) ROOT open expiry tip+33u fin=tip-4u; tokens open expiry now+70t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

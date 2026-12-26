@@ -1,0 +1,76 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -289,7 +289,13 @@
+       const found = await findUserIceLock(m, rec);
+       if (found) await recordUserLock(m, rec, found);
+       else return say(rec, "locking", "Waiting for your ROOT lock to appear on IceRoot.");
+-    } else return say(rec, "locking", "Waiting for your lock.");
++    } else {
++      // A lock whose transaction was slow to land (takeQuote gave up waiting for it) is found on
++      // chain by its hash lock: the swap then goes on, and its refund is offered at expiry.
++      const found = await findOwnLock(m, rec, o).catch(() => null);
++      if (found) await recordUserLock(m, rec, found);
++      else return say(rec, "locking", "Waiting for your lock.");
++    }
+   }
+ 
+   if (rec.side === "sell") return advanceSell(m, rec, act, o, minConfirmations);
+@@ -321,11 +327,18 @@
+   if (l?.state === 2) {
+     rec.claimed = true;
+     rec.secretOut = true;
+-    if (mine?.state === "claimed") return say(rec, "completed", "Done: you received the tokens and the resolver took the ROOT.");
++    // Done only once the claim is as deep as a lock must be before the secret is revealed: until
++    // then a reorganization can drop it, and the claim must be sent again while the lock is open.
++    const at = (await m.evmPub.getContractEvents({ address: m.market.escrow, abi: ESCROW_ABI, eventName: "Claimed", args: { lockId: with0x(rec.resolverLock) }, fromBlock: BigInt(m.fromBlock ?? 0) }))[0]?.blockNumber;
++    const deep = at != null && (await confirmationsOf(m.evmPub, at)) >= minConfirmations;
++    if (!deep) return say(rec, "claimed", "You received the tokens. Waiting for your claim to be confirmed.");
++    if (mine?.state === "claimed" && !rec.iceDegraded) return say(rec, "completed", "Done: you received the tokens and the resolver took the ROOT.");
+     // Paid, and the resolver never took the ROOT before the user's lock expired: it comes back too.
+     if (mine?.state === "open" && mine.expiryFinal) return refundStep(m, rec, mine, tip, act, "You received the tokens.");
+     return say(rec, "claimed", "You received the tokens. The resolver now claims the ROOT with the revealed secret.");
+   }
++  // With the relays disagreeing, one relay saying the lock is closed proves nothing: wait for them.
++  if (mine?.state === "refunded" && rec.iceDegraded) return say(rec, rec.state, "Waiting for the IceRoot relays to agree about your lock.");
+   if (mine?.state === "refunded") return say(rec, "refunded", "Your ROOT came back to you.");
+ 
+   if (l?.state === 1 && rec.claimTx) {
+@@ -434,6 +447,13 @@
+     }
+   }
+   // Done only when the ROOT lock for the user is claimed, on every relay, in a final block.
++  if (l?.state === "claimed" && rec.secretOut) {
++    // Read from any one relay: "claimed" counts only when every relay agrees (a relay may lie or
++    // lag); until then the claim goes on being sent below.
++    const agreed = await Promise.all([m.iceLock(rec.resolverLock), m.iceStatus()]).catch(() => null);
++    if (agreed?.[0]?.state === "claimed") [l, tip] = agreed;
++    else l = { ...l, state: "open", expiryFinal: false };
++  }
+   if (l?.state === "claimed") {
+     rec.claimed = true;
+     rec.secretOut = true;
+@@ -521,9 +541,22 @@
+   const all = iceAll?.length ? iceAll : [ice];
+   async function send(build, { checkFee = false } = {}) {
+     let acc, signed;
++    // The nonce and the fee context from the first relay that answers: the first relay being down
++    // must not stop a claim or a refund (the transaction goes to every relay anyway).
++    const firstAnswer = async (f) => {
++      let err;
++      for (const a of [ice, ...all.filter((x) => x !== ice)]) {
++        try {
++          return await f(a);
++        } catch (e) {
++          err = e;
++        }
++      }
++      throw err;
++    };
+     try {
+-      acc = await ice.account(key.address);
+-      signed = build(acc.nextNonce, await ice.buildContext());
++      acc = await firstAnswer((a) => a.account(key.address));
++      signed = build(acc.nextNonce, await firstAnswer((a) => a.buildContext()));
+     } catch (e) {
+       throw Object.assign(e, { secretNotSent: true }); // nothing was submitted
+     }

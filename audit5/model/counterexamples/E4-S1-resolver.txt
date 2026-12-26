@@ -1,0 +1,20 @@
+E4: e2e timing, SELL, adversarial user: censorship of the resolver's IceRoot claim
+property violated: S1-resolver
+smallest violating iceCensSec: 1920 s (holds at 1800 s)
+
+  init: adversary locks ROOT, expiry tip+110u, lag 2u
+      => t=0 (0.00 h) ROOT open expiry tip+110u fin=tip-2u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:16 evmCens:0}
+  ice +2u fin lazy | resolver: funds: token lock, expiry now+20t
+      => t=1 (0.03 h) ROOT open expiry tip+108u fin=tip-2u; tokens pending expiry now+20t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:16 evmCens:0}
+  ice +3u fin lazy; eP in block: token lock made
+      => t=2 (0.07 h) ROOT open expiry tip+105u fin=tip-2u; tokens open expiry now+19t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:16 evmCens:0}
+    ... 17 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | adversary: claims the tokens
+      => t=20 (0.67 h) ROOT open expiry tip+51u fin=tip-2u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:16 evmCens:0}
+  ice +3u fin lazy | resolver: claims the ROOT
+      => t=21 (0.70 h) ROOT open expiry tip+48u fin=tip-2u; tokens claimed expiry now+0t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:16 evmCens:0}
+  ice +3u fin lazy; icP censored | resolver: resends the ROOT claim
+      => t=22 (0.73 h) ROOT open expiry tip+45u fin=tip-2u; tokens claimed expiry now-1t; pending icP:1; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:15 evmCens:0}
+    ... the same 15 more tick(s) ...
+  ice +3u fin lazy; icP in block: ROOT claim refused | resolver: resends the ROOT claim | adversary: refunds its ROOT
+      => t=38 (1.27 h) ROOT refunded expiry tip-3u fin=tip-2u; tokens claimed expiry now-2t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

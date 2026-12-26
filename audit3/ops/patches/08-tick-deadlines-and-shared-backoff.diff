@@ -1,0 +1,117 @@
+--- a/src/iceroot/api.mjs
++++ b/src/iceroot/api.mjs
+@@ -24,6 +24,10 @@
+   #timeoutMs;
+   #expect;
+   #statusCache = null;
++  #statusInflight = null;
++  // A relay that answered rate_limited: every request to it waits until this time, instead of
++  // each caller retrying on its own (which keeps the client over the limit for good).
++  #coolUntil = 0;
+   #lockCache = new Map();
+ 
+   /**
+@@ -33,7 +37,7 @@
+    *        than maxStaleSeconds (default 120), or one whose tip is higher than the slots since the
+    *        network's epoch allow, is refused instead of being believed.
+    */
+-  constructor(url, { timeoutMs = 15_000, expect = {} } = {}) {
++  constructor(url, { timeoutMs = 6_000, expect = {} } = {}) {
+     this.#url = url.replace(/\/+$/, "");
+     this.#timeoutMs = timeoutMs;
+     this.#expect = expect;
+@@ -44,14 +48,14 @@
+   }
+ 
+   async #post(route, body) {
+-    // A relay that limits its clients answers rate_limited: wait a little and ask again.
+-    for (let attempt = 0; ; attempt++) {
+-      try {
+-        return await this.#postOnce(route, body);
+-      } catch (e) {
+-        if (attempt >= 4 || !(e.status === 429 || e.code === "rate_limited")) throw e;
+-        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+-      }
++    // A relay that limits its clients answers rate_limited: the whole client backs off once (no
++    // per-call retries), and callers that need an answer now use another relay.
++    if (Date.now() < this.#coolUntil) throw Object.assign(new Error(`${this.#url}: cooling down after rate_limited`), { status: 429, code: "rate_limited" });
++    try {
++      return await this.#postOnce(route, body);
++    } catch (e) {
++      if (e.status === 429 || e.code === "rate_limited") this.#coolUntil = Date.now() + Math.min(60_000, Math.max(5_000, (this.#coolUntil ? 2 : 1) * 5_000));
++      throw e;
+     }
+   }
+ 
+@@ -95,7 +99,9 @@
+     // public relays limit how often a client may ask (300 requests a minute on the test network).
+     const t = Date.now();
+     if (this.#statusCache && t - this.#statusCache.at < (this.#expect.cacheMs ?? 3000)) return this.#statusCache.value;
+-    const value = await this.#statusFresh();
++    // Callers at the same moment share one request.
++    this.#statusInflight ??= this.#statusFresh().finally(() => (this.#statusInflight = null));
++    const value = await this.#statusInflight;
+     this.#statusCache = { at: t, value };
+     return value;
+   }
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -629,24 +629,36 @@
+       lastAnnounce = Date.now();
+       await announce().catch((err) => log(`announce: ${err.message}`));
+     }
+-    for (const e of Object.values(mine)) {
+-      if (e.done) continue;
++    // Swaps that hold money of ours and wait for a claim or a refund come first, then the rest; at
++    // most `tickConcurrency` at a time, each step bounded, so one slow swap never holds the others.
++    const urgent = (e) => (e.myLock || e.lockTx ? 0 : e.userLock ? 1 : 2);
++    const queue = Object.values(mine).filter((e) => !e.done).sort((a, b) => urgent(a) - urgent(b));
++    const limit = config.tickConcurrency ?? 4;
++    const stepMs = config.stepTimeoutMs ?? 60_000;
++    await Promise.all(Array.from({ length: limit }, async () => {
++      for (let e; (e = queue.shift()); ) await Promise.race([step(e), new Promise((r) => setTimeout(r, stepMs).unref?.())]);
++    }));
++    save();
++  }
++  async function step(e) {
++    {
++      if (e.done) return;
+       const o = { ...orderOf(e.request, e.quote) };
+       try {
+         if (!e.userLock) {
+           if (nowS() > e.quote.validUntil + timing.orderLockWindowSeconds) {
+             e.released = true;
+             e.done = true;
+-            continue;
++            return;
+           }
+           // Look on chain at most every 30 s per open quote: each look costs relay requests.
+-          if (Date.now() - (e.lastLook ?? 0) < 30_000) continue;
++          if (Date.now() - (e.lastLook ?? 0) < 30_000) return;
+           e.lastLook = Date.now();
+           const found = await findUserLock(e);
+           if (found) {
+             e.userLock = found;
+             log(`${o.side} ${o.id.slice(0, 8)}: found the user's lock on chain, ${found.slice(0, 10)}`);
+-          } else continue;
++          } else return;
+         }
+         // A take that names a lock which never shows up (or a lock id made up) frees its inventory
+         // once the lock could no longer be honoured.
+@@ -654,7 +666,7 @@
+           e.released = true;
+           e.done = true;
+           log(`${o.side} ${o.id.slice(0, 8)}: the taken lock never appeared; released`);
+-          continue;
++          return;
+         }
+         if (o.side === "sell") await handleSell(o, e);
+         else await handleBuy(o, e);
+@@ -663,7 +675,6 @@
+         log(`swap ${o.id.slice(0, 8)}: ${err.message}`);
+       }
+     }
+-    save();
+   }
+ 
+   // The escrow's largest amount per lock, per token: fixed at its deployment. A market it does not

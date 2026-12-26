@@ -1,0 +1,55 @@
+--- a/src/protocol.mjs	2026-12-25 09:33:01.000000000 +0100
++++ b/src/protocol.mjs	2026-12-25 20:10:28.433645671 +0100
+@@ -158,7 +158,7 @@
+ /** Fail-closed finality: both heights are whole numbers and the lock's block is at or below the
+  *  finalized height. Anything missing or malformed counts as not final. */
+ export const isFinalAt = (createdHeight, tip) =>
+-  Number.isSafeInteger(createdHeight) && Number.isSafeInteger(tip?.finalizedHeight) && createdHeight <= tip.finalizedHeight;
++  Number.isSafeInteger(createdHeight) && createdHeight >= 0 && Number.isSafeInteger(tip?.finalizedHeight) && createdHeight <= tip.finalizedHeight;
+ 
+ /** The base height of a new IceRoot expiry: the lowest tip the relays report (see statusAgreed). */
+ const baseHeight = (tip) => tip.lowHeight ?? tip.height;
+@@ -183,7 +183,8 @@
+   const staleBlocks = Math.ceil((timing.maxStaleSeconds ?? 120) / timing.blockSeconds);
+   const remaining = (lock.expiryHeight - tip.height - staleBlocks) * timing.blockSeconds;
+   const needed = timing.evmShortSeconds + timing.safetySeconds;
+-  if (remaining < needed) return fail(`the ROOT lock expires too soon (${remaining}s left, ${needed}s needed)`);
++  // Written so that a value that is not a number (NaN, undefined) fails instead of passing.
++  if (!Number.isSafeInteger(lock.expiryHeight) || !(remaining >= needed)) return fail(`the ROOT lock expires too soon (${remaining}s left, ${needed}s needed)`);
+   return ok({ evmExpiry: nowSeconds + timing.evmShortSeconds });
+ }
+ 
+@@ -198,9 +199,9 @@
+   if (!sameEvm(evmLock.token, order.token)) return fail("wrong token");
+   if (strip0x(evmLock.hashLock) !== strip0x(order.hashLock)) return fail("wrong hash lock");
+   if (BigInt(evmLock.amount) < BigInt(order.tokenAmount)) return fail("less than the quoted amount");
+-  if (confirmations < minConfirmations) return fail("waiting for confirmations");
++  if (!(confirmations >= minConfirmations)) return fail("waiting for confirmations");
+   const left = Number(evmLock.expiry) - nowSeconds;
+-  if (left < timing.revealMarginSeconds) return fail("too little time left to claim safely: wait for the refund");
++  if (!Number.isSafeInteger(Number(evmLock.expiry)) || !(left >= timing.revealMarginSeconds)) return fail("too little time left to claim safely: wait for the refund");
+   return ok();
+ }
+ 
+@@ -214,10 +215,10 @@
+   if (!sameEvm(evmLock.token, order.token)) return fail("wrong token");
+   if (strip0x(evmLock.hashLock) !== strip0x(order.hashLock)) return fail("wrong hash lock");
+   if (BigInt(evmLock.amount) < BigInt(order.tokenAmount)) return fail("less than the quoted amount");
+-  if (confirmations < minConfirmations) return fail("waiting for confirmations");
++  if (!(confirmations >= minConfirmations)) return fail("waiting for confirmations");
+   const left = Number(evmLock.expiry) - nowSeconds;
+   const needed = Math.ceil(timing.iceShortBlocks * timing.blockSeconds * (timing.blockRateFactor ?? 1)) + timing.safetySeconds + (timing.stallSeconds ?? 0);
+-  if (left < needed) return fail(`the token lock expires too soon (${left}s left, ${needed}s needed)`);
++  if (!Number.isSafeInteger(Number(evmLock.expiry)) || !(left >= needed)) return fail(`the token lock expires too soon (${left}s left, ${needed}s needed)`);
+   return ok({ iceExpiryHeight: baseHeight(iceTip) + timing.iceShortBlocks });
+ }
+ 
+@@ -236,7 +237,7 @@
+   // The claim must be in a block before the expiry height: count from the tip, not the finalized
+   // height, so a finality lag never eats into the margin.
+   const staleBlocks = Math.ceil((timing.maxStaleSeconds ?? 120) / timing.blockSeconds);
+-  if (lock.expiryHeight - tip.height - staleBlocks < timing.finalityMarginBlocks) return fail("too little time left to claim safely: wait for the refund");
++  if (!Number.isSafeInteger(lock.expiryHeight) || !(lock.expiryHeight - tip.height - staleBlocks >= timing.finalityMarginBlocks)) return fail("too little time left to claim safely: wait for the refund");
+   return ok();
+ }
+ 

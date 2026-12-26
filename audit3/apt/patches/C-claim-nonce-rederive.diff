@@ -1,0 +1,18 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -369,7 +369,14 @@
+             max = [max, bump(BigInt(rec.claimFees.max))].reduce((a, b) => (a > b ? a : b));
+           }
+           if (max < 2n * base + tip) max = 2n * base + tip;
+-          if (rec.claimNonce == null) rec.claimNonce = await m.evmPub.getTransactionCount({ address: act.evm.account.address ?? act.evm.account, blockTag: "pending" });
++          // The nonce decides whether the claim can ever be mined, so do not take it from the RPC
++          // that reported the lock and then trust it forever. Prefer the independent node, and
++          // re-derive on every resend: a cached value ABOVE the account's pending nonce (a gap, or a
++          // hostile value) can never become the next nonce and would strand the already-public
++          // claim, so reset it to the real pending nonce.
++          const noncePub = act.evm.checkPub ?? m.evmPub;
++          const pending = await noncePub.getTransactionCount({ address: act.evm.account.address ?? act.evm.account, blockTag: "pending" });
++          if (rec.claimNonce == null || rec.claimNonce > pending) rec.claimNonce = pending;
+           Object.assign(call, { nonce: rec.claimNonce, maxFeePerGas: max, maxPriorityFeePerGas: tip });
+           rec.claimFees = { tip: tip.toString(), max: max.toString() };
+         } catch {

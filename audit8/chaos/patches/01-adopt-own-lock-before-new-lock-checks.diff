@@ -1,0 +1,213 @@
+diff --git a/src/resolver/bot.mjs b/src/resolver/bot.mjs
+index 62d6549..45a7645 100644
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -601,6 +601,16 @@ async function startResolverLocked(config, env, held) {
+   // SELL: the user's ROOT lock comes first; we lock tokens, then claim the ROOT with the secret.
+   async function handleSell(o, e) {
+     if (!e.lockTx) {
++      // Already locked for this hash lock (a state file restored from a copy made before our lock)?
++      // Adopt it FIRST: the checks below judge a NEW lock (time left, price, inventory) and may
++      // refuse or close the swap, while ours is already out and must be followed to its claim.
++      const prior = (await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address, recipient: o.userEvm }, fromBlock: BigInt(config.evm.fromBlock ?? 0) })).find((x) => strip0x(x.args.hashLock) === o.hashLock);
++      if (prior) {
++        e.lockTx = prior.transactionHash;
++        e.myLock = strip0x(prior.args.lockId);
++        save();
++        return wait(o, e, "found an earlier lock of ours for this swap");
++      }
+       if (lockTaken(e.userLock, e)) {
+         e.done = true;
+         return wait(o, e, "that lock already backs another swap");
+@@ -643,14 +653,6 @@ async function startResolverLocked(config, env, held) {
+         throw err;
+       }
+       if ((await tokenBalance(evm.pub, o.token, evm.account.address)) < BigInt(o.tokenAmount) + (isNative(o.token) ? 10n ** 15n : 0n)) return wait(o, e, "not enough inventory to lock now");
+-      // Already locked for this hash lock (a state file restored from an older copy)? Then adopt it.
+-      const prior = (await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address, recipient: o.userEvm }, fromBlock: BigInt(config.evm.fromBlock ?? 0) })).find((x) => strip0x(x.args.hashLock) === o.hashLock);
+-      if (prior) {
+-        e.lockTx = prior.transactionHash;
+-        e.myLock = strip0x(prior.args.lockId);
+-        save();
+-        return wait(o, e, "found an earlier lock of ours for this swap");
+-      }
+       // The lock is sent with a nonce recorded first: after a crash or an RPC error, a lock that may
+       // still be pending is recognised by its nonce and never sent twice.
+       // Never while a transaction of ours is still in the pool: it may be this very lock, sent by a
+@@ -767,6 +769,22 @@ async function startResolverLocked(config, env, held) {
+   // BUY: the user's token lock comes first; we lock ROOT, then claim the tokens with the secret.
+   async function handleBuy(o, e) {
+     if (!e.myLock) {
++      // Already locked ROOT for this hash lock (a state file restored from a copy made before our
++      // lock)? Adopt it FIRST, before the checks of a NEW lock (time left, finality, price), which
++      // may wait for good or close the swap while our lock is out and its claim must be followed.
++      // The node lists OPEN locks only (/account/locks has no other state), so a lock the user has
++      // already claimed is invisible there: the journal of every lock this resolver ever signed is
++      // asked, through /lock, which also answers for closed locks.
++      for (const id of journaled(o.hashLock)) {
++        const full = await iceLockAny(id).catch(() => null);
++        if (full && full.sender === iceKey.address && strip0x(full.hashLock) === o.hashLock) {
++          e.myLock = id;
++          e.onChain = true;
++          save();
++          return wait(o, e, `found an earlier ROOT lock of ours for this swap in the journal (${full.state})`);
++        }
++        if (!full) return wait(o, e, "a journaled ROOT lock for this hash lock is not visible yet: not locking again");
++      }
+       const userLock = with0x(e.userLock);
+       const evmLockView = await readEvmLock(evm.pub, escrow, userLock);
+       if (evmLockView && evmLockView.state !== 1) {
+@@ -803,20 +821,6 @@ async function startResolverLocked(config, env, held) {
+       });
+       if (!check.ok) return wait(o, e, check.reason);
+       if (!(await stillPriced(o, e))) return wait(o, e, "the price moved too far since the quote");
+-      // Already locked ROOT for this hash lock (a state file restored from an older copy)? Adopt it.
+-      // The node lists OPEN locks only (/account/locks has no other state), so a lock the user has
+-      // already claimed is invisible there: the journal of every lock this resolver ever signed is
+-      // asked first, through /lock, which also answers for closed locks.
+-      for (const id of journaled(o.hashLock)) {
+-        const full = await iceLockAny(id).catch(() => null);
+-        if (full && full.sender === iceKey.address && strip0x(full.hashLock) === o.hashLock) {
+-          e.myLock = id;
+-          e.onChain = true;
+-          save();
+-          return wait(o, e, `found an earlier ROOT lock of ours for this swap in the journal (${full.state})`);
+-        }
+-        if (!full) return wait(o, e, "a journaled ROOT lock for this hash lock is not visible yet: not locking again");
+-      }
+       for (const l of await ice.incomingHashLocks(o.userIce)) {
+         if (l.sender !== iceKey.address) continue;
+         const full = await ice.lock(l.lock_id).catch(() => null);
+@@ -1080,18 +1084,31 @@ async function startResolverLocked(config, env, held) {
+       try {
+         if (!e.userLock) {
+           if (nowS() > e.quote.validUntil + timing.orderLockWindowSeconds) {
+-            e.released = true;
+-            e.done = true;
+-            return;
+-          }
+-          // Look on chain at most every 30 s per open quote: each look costs relay requests.
+-          if (Date.now() - (e.lastLook ?? 0) < 30_000) return;
+-          e.lastLook = Date.now();
+-          const found = await findUserLock(e);
+-          if (found) {
++            // A state restored from a copy made before the TAKE: the swap may have gone on, with a
++            // lock of ours already out. Only then is the user's lock looked for (a lock made after
++            // the quote ended is never funded: this adopts our own earlier lock, nothing else).
++            const ours = o.side === "buy"
++              ? journaled(o.hashLock).length > 0
++              : (await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address, recipient: o.userEvm }, fromBlock: BigInt(config.evm.fromBlock ?? 0) })).some((x) => strip0x(x.args.hashLock) === o.hashLock);
++            const found = ours ? await findUserLock(e) : null;
++            if (!found) {
++              e.released = true;
++              e.done = true;
++              return;
++            }
+             e.userLock = found;
+-            log(`${o.side} ${o.id.slice(0, 8)}: found the user's lock on chain, ${found.slice(0, 10)}`);
+-          } else return;
++            log(`${o.side} ${o.id.slice(0, 8)}: found the user's lock on chain after the quote ended, ${found.slice(0, 10)}`);
++          }
++          if (!e.userLock) {
++            // Look on chain at most every 30 s per open quote: each look costs relay requests.
++            if (Date.now() - (e.lastLook ?? 0) < 30_000) return;
++            e.lastLook = Date.now();
++            const found = await findUserLock(e);
++            if (found) {
++              e.userLock = found;
++              log(`${o.side} ${o.id.slice(0, 8)}: found the user's lock on chain, ${found.slice(0, 10)}`);
++            } else return;
++          }
+         }
+         // A take that names a lock which never shows up (or a lock id made up) frees its inventory
+         // once the lock could no longer be honoured.
+diff --git a/test/rollback.test.mjs b/test/rollback.test.mjs
+new file mode 100644
+index 0000000..723e953
+--- /dev/null
++++ b/test/rollback.test.mjs
+@@ -0,0 +1,84 @@
++// The resolver restarted from a copy of its state made before its own lock, once a NEW lock could no
++// longer be made: its earlier lock is adopted before any check of a new lock, and the swap is
++// followed to its claim.
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync, rmSync, writeFileSync } from "node:fs";
++import { setup, newSecret, iceAddress, ROOT } from "./helpers/resolver-harness.mjs";
++import { readEvmLock } from "../src/evm.mjs";
++
++const strip = (h) => String(h).replace(/^0x/, "");
++const chainNow = async (env) => Number((await env.evm.pub.getBlock()).timestamp);
++async function tickUntil(env, cond, n = 30) {
++  for (let k = 0; k < n; k++) {
++    if (await cond()) return true;
++    await env.advance(4); // a block, and time for the relay read caches to expire
++    await env.resolver.tick();
++  }
++  return cond();
++}
++// The state file as it was before the resolver's own lock (or before the TAKE): the entry of `id`
++// without the fields written from then on.
++function olderCopy(env, id, fields) {
++  const st = JSON.parse(readFileSync(env.config.stateFile, "utf8"));
++  for (const f of fields) delete st[id][f];
++  return JSON.stringify(st);
++}
++async function restartFrom(env, text) {
++  env.resolver.stop();
++  writeFileSync(env.config.stateFile, text);
++  rmSync(`${env.config.stateFile}.bak`, { force: true });
++  await env.restart();
++}
++
++test("purchase: restored from a copy made before its ROOT lock, after a new lock could no longer be made, the resolver still claims the tokens", async () => {
++  const env = await setup();
++  try {
++    const userIce = await iceAddress("b611".repeat(16));
++    const { secret, hashLock } = newSecret();
++    const r = await env.request({ side: "buy", rootAmount: 100n * ROOT, userIce, userEvm: env.evm.accounts[2], hashLock });
++    const q = await env.waitQuote(r.request.id);
++    assert.ok(q, "quoted");
++    const userLock = await env.evm.userLock(2, { recipient: env.resolverEvm, amount: BigInt(q.tokenAmount), hashLock, expiry: (await chainNow(env)) + 12 * 3600 });
++    await env.take(r.boardSecret, r.request, q, strip(userLock));
++    assert.ok(await tickUntil(env, () => env.resolver.state[r.request.id]?.myLock), "the resolver locks ROOT");
++    const myLock = env.resolver.state[r.request.id].myLock;
++    const copy = olderCopy(env, r.request.id, ["myLock", "myLockBytes", "onChain", "posted", "waiting"]);
++    env.ice.claimDirect(myLock, secret); // the user claims the ROOT: the secret is public
++    await env.advance(6000); // the token lock no longer has what a NEW ROOT lock would need
++    await restartFrom(env, copy);
++    await tickUntil(env, async () => (await readEvmLock(env.evm.pub, env.evm.escrow.address, userLock))?.state === 2);
++    assert.equal((await readEvmLock(env.evm.pub, env.evm.escrow.address, userLock)).state, 2, `the user's token lock is claimed (resolver: ${env.resolver.state[r.request.id]?.waiting})`);
++  } finally {
++    await env.close();
++  }
++});
++
++for (const stage of ["after the TAKE", "before the TAKE"]) {
++  test(`sale: restored from a copy made ${stage}, before its escrow lock, once the quote is over, the resolver still claims the ROOT`, async () => {
++    const env = await setup();
++    try {
++      const userIce = await iceAddress((stage === "after the TAKE" ? "5e11" : "5e22").repeat(16));
++      env.ice.setBalance(userIce, 1000n * ROOT);
++      const { secret, hashLock } = newSecret();
++      const r = await env.request({ side: "sell", rootAmount: 100n * ROOT, userIce, userEvm: env.evm.accounts[3], hashLock });
++      const q = await env.waitQuote(r.request.id);
++      assert.ok(q, "quoted");
++      const h0 = env.ice.state.height;
++      const lockId = env.ice.addLock({ sender: userIce, recipient: env.resolverIce, amount: 100n * ROOT, hashLock, expiryHeight: h0 + 3600, createdHeight: h0 - 5 });
++      await env.take(r.boardSecret, r.request, q, lockId);
++      assert.ok(await tickUntil(env, () => env.resolver.state[r.request.id]?.myLock), "the resolver locks the tokens");
++      const myLock = env.resolver.state[r.request.id].myLock;
++      const fields = ["lockTx", "myLock", "lockNonce", "posted", "waiting", ...(stage === "before the TAKE" ? ["userLock", "lockSeen", "lastLook"] : [])];
++      const copy = olderCopy(env, r.request.id, fields);
++      await env.evm.escrow.as(3).write("claim", [`0x${myLock}`, `0x${secret}`]); // the user claims: the secret is public
++      env.ice.mine(1400); // the ROOT lock no longer has what a NEW escrow lock would need
++      await env.advance(1200); // and the quote is long over
++      await restartFrom(env, copy);
++      await tickUntil(env, () => env.ice.state.locks.get(lockId).state === "claimed");
++      assert.equal(env.ice.state.locks.get(lockId).state, "claimed", `the user's ROOT lock is claimed (resolver: ${JSON.stringify(env.resolver.state[r.request.id]?.waiting)}, done ${env.resolver.state[r.request.id]?.done})`);
++    } finally {
++      await env.close();
++    }
++  });
++}

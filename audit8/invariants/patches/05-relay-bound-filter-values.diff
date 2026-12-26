@@ -1,0 +1,29 @@
+--- a/src/relay/server.mjs	2026-12-24 17:21:01.000000000 +0100
++++ b/src/relay/server.mjs	2026-12-25 20:10:13.502972768 +0100
+@@ -16,6 +16,10 @@
+ const MAX_SUBS = 20;
+ const MAX_FILTERS = 10;
+ const MAX_LIMIT = 500;
++// Values in one filter field (ids, authors, kinds, #tags), and in one REQ in all: matches() scans
++// these lists for every stored event and, while the subscription lives, for every published event.
++const MAX_FILTER_VALUES = 64;
++const MAX_REQ_VALUES = 256;
+ const MAX_FUTURE_SECONDS = 15 * 60;
+ const RETENTION_SECONDS = 14 * 24 * 3600; // events without an expiration are kept two weeks
+ const RATE_EVENTS_PER_MINUTE = 120; // per client address, over all its connections
+@@ -176,6 +180,15 @@
+         if (typeof sid !== "string" || !sid || sid.length > 64) return send(["NOTICE", "invalid: subscription id"]);
+         if (++budget(ip).reqs > RATE_REQS_PER_MINUTE) return send(["CLOSED", sid, "rate-limited: too many requests"]);
+         if (!filters.length || filters.length > MAX_FILTERS || !filters.every((f) => f && typeof f === "object")) return send(["CLOSED", sid, "invalid: filters"]);
++        let values = 0;
++        for (const f of filters) {
++          for (const v of Object.values(f)) {
++            if (!Array.isArray(v)) continue;
++            if (v.length > MAX_FILTER_VALUES) return send(["CLOSED", sid, `invalid: at most ${MAX_FILTER_VALUES} values per filter field`]);
++            values += v.length;
++          }
++        }
++        if (values > MAX_REQ_VALUES) return send(["CLOSED", sid, `invalid: at most ${MAX_REQ_VALUES} filter values per subscription`]);
+         if (!c.subs.has(sid) && c.subs.size >= MAX_SUBS) return send(["CLOSED", sid, "rate-limited: too many subscriptions"]);
+         c.subs.set(sid, filters);
+         const t = now();

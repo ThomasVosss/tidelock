@@ -1,0 +1,212 @@
+--- a/src/client/restore.mjs
++++ b/src/client/restore.mjs
+@@ -8,7 +8,7 @@
+ //  - a swap with no lock yet is refused: restoring it could only lead to a new lock;
+ //  - the secret must hash to the file's hash lock, and the swap must be for this market;
+ //  - nothing already on this device is overwritten (a swap with the same id, or another test key);
+-//  - only known fields are copied, and the swap starts again from "your lock exists": every later
++//  - only known fields are copied, each checked for its type, and the swap starts again from "your lock exists": every later
+ //    step is read back from the chains, never taken from the file.
+ // Text from the file is only ever shown as text (see `el` in the web app).
+ 
+@@ -78,14 +78,33 @@
+   if (!EVM.test(String(r.userEvm)) || !EVM.test(String(q.resolverEvm))) fail("its Ethereum addresses are malformed");
+   const userLock = strip0x(s.userLock);
+   if (!HEX64.test(userLock)) fail("it has no lock of yours yet (nothing to recover: just start a new swap)");
+-  const iceMode = s.iceMode === "key" ? "key" : "wallet";
+-  if (iceMode === "key" && testKeyAddress !== r.userIce) fail("it was made with a test key that is not in this browser: restore that key's backup first");
++  // A swap of the test key in this browser is driven with that key, whatever the file says.
++  const iceMode = s.iceMode === "key" || (testKeyAddress != null && testKeyAddress === String(r.userIce)) ? "key" : "wallet";
++  if (iceMode === "key" && testKeyAddress !== String(r.userIce)) fail("it was made with a test key that is not in this browser: restore that key's backup first");
++  if (BigInt(String(r.rootAmount)) === 0n || BigInt(String(q.tokenAmount)) === 0n) fail("its amounts are malformed");
++
++  // Only known fields, each in its own type: nothing else of the file is kept (no risk result, no
++  // extra keys, no odd types). The terms the order needs come from the checks above and the config.
++  const now = Math.floor(Date.now() / 1000);
++  const hex = (x) => (HEX64.test(strip0x(x)) ? strip0x(x) : null);
++  const time = (x) => (Number.isSafeInteger(x) && x > 0 && x <= now + 366 * 86400 ? x : null);
++  const request = {
++    id, side: s.side, rootAmount: BigInt(String(r.rootAmount)).toString(), userIce: String(r.userIce), userEvm: String(r.userEvm),
++    token: token.address, escrow: m.market.escrow, evmChainId: m.market.evmChainId, iceGenesis: m.market.iceGenesis,
++    hashLock: strip0x(r.hashLock), expiresAt: time(r.expiresAt), pubkey: hex(r.pubkey),
++  };
++  const quote = {
++    id: hex(q.id), pubkey: hex(q.pubkey), requestId: id, side: s.side, rootAmount: request.rootAmount, userIce: request.userIce, userEvm: request.userEvm,
++    token: request.token, escrow: request.escrow, evmChainId: request.evmChainId, hashLock: request.hashLock,
++    tokenAmount: BigInt(String(q.tokenAmount)).toString(), resolverIce: String(q.resolverIce), resolverEvm: String(q.resolverEvm),
++    validUntil: time(q.validUntil) ?? 0, sig: typeof q.sig === "string" && /^0x[0-9a-fA-F]{130}$/.test(q.sig) ? q.sig : null,
++  };
+ 
+   // The user's own lock, read from the chain(s): it must carry exactly the file's terms.
+   const rec = {
+-    v: 1, id, side: s.side, createdAt: Number.isSafeInteger(s.createdAt) ? s.createdAt : Math.floor(Date.now() / 1000),
+-    state: "user_locked", secret, boardSecret: HEX64.test(strip0x(s.boardSecret)) ? strip0x(s.boardSecret) : null,
+-    request: { ...r, id, hashLock: strip0x(r.hashLock) }, quotes: [], problems: [], quote: { ...q },
++    v: 1, id, side: s.side, createdAt: Number.isSafeInteger(s.createdAt) && s.createdAt <= now ? s.createdAt : now,
++    state: "user_locked", secret, boardSecret: hex(s.boardSecret),
++    request, quotes: [], problems: [], quote,
+     userLock, resolverLock: null, claimTx: null, refundTx: null, notes: ["restored from a backup file"], iceMode,
+     tokenInfo: { address: token.address, symbol: token.symbol, decimals: token.decimals },
+     // Once a secret may have left (a claim was sent), the swap treats it as public.
+@@ -95,17 +114,20 @@
+   if (s.side === "sell") {
+     const l = await m.iceLock(userLock).catch(() => null);
+     if (!l) fail("your ROOT lock was not found on IceRoot (every relay must see it)");
+-    if (l.kind !== "htlc" || l.sender !== r.userIce || l.recipient !== q.resolverIce || String(l.amount) !== String(r.rootAmount) || strip0x(l.hashLock) !== rec.request.hashLock) fail("the ROOT lock on IceRoot does not match the file");
++    if (l.kind !== "htlc" || l.sender !== request.userIce || l.recipient !== quote.resolverIce || String(l.amount) !== request.rootAmount || strip0x(l.hashLock) !== rec.request.hashLock) fail("the ROOT lock on IceRoot does not match the file");
+     rec.iceExpiryHeight = Number(l.expiryHeight);
++    // Claimed on chain: the resolver used the secret, so it is public whatever the file says.
++    if (l.state === "claimed") rec.secretOut = true;
+   } else {
+     const l = await readEvmLock(m.evmPub, m.market.escrow, `0x${userLock}`).catch(() => null);
+     if (!l) fail(`your ${token.symbol} lock was not found on Ethereum`);
+-    if (!sameEvm(l.sender, r.userEvm) || !sameEvm(l.recipient, q.resolverEvm) || !sameEvm(l.token, r.token) || String(l.amount) !== String(q.tokenAmount) || strip0x(l.hashLock) !== rec.request.hashLock) fail(`the ${token.symbol} lock on Ethereum does not match the file`);
++    if (!sameEvm(l.sender, request.userEvm) || !sameEvm(l.recipient, quote.resolverEvm) || !sameEvm(l.token, request.token) || String(l.amount) !== quote.tokenAmount || strip0x(l.hashLock) !== rec.request.hashLock) fail(`the ${token.symbol} lock on Ethereum does not match the file`);
+     rec.evmExpiry = Number(l.expiry);
++    if (l.state === 2) rec.secretOut = true; // claimed on chain: the secret is public
+   }
+   const summary = {
+-    side: s.side, rootAmount: r.rootAmount, tokenAmount: q.tokenAmount, token,
+-    userIce: r.userIce, userEvm: r.userEvm, resolverIce: q.resolverIce, resolverEvm: q.resolverEvm, userLock,
++    side: s.side, rootAmount: request.rootAmount, tokenAmount: quote.tokenAmount, token,
++    userIce: request.userIce, userEvm: request.userEvm, resolverIce: quote.resolverIce, resolverEvm: quote.resolverEvm, userLock,
+   };
+   return { rec, summary };
+ }
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -677,7 +677,16 @@
+     refund: async ({ lockId }) => (await send((n, ctx) => core.htlcRefund(chain, key, n, ctx, { lockId }))).id,
+     // A plain transfer, signed once from a nonce every relay agrees on (two copies with different
+     // nonces could both land and pay twice).
+-    transfer: async ({ to, amount }) => (await send((n, ctx) => core.transfer(chain, key, n, ctx, [{ address: to, amount }]), { single: true })).id,
++    // Never while another transaction of this key is pending: nextNonce counts the mempool, so a
++    // second transfer (a double click, a retry after an unclear answer) would take the next nonce
++    // and both would land.
++    transfer: async ({ to, amount }) => {
++      const rs = await Promise.allSettled(all.map((a) => a.account(key.address)));
++      if (rs.some((r) => r.status === "fulfilled" && r.value.nextNonce > r.value.nonce + 1n)) {
++        throw new Error("a transaction from this key is still pending: wait until it is in a block, check the balance, then send again if needed");
++      }
++      return (await send((n, ctx) => core.transfer(chain, key, n, ctx, [{ address: to, amount }]), { single: true })).id;
++    },
+     /** The fee a transfer would pay now, in ROOT base units (null when the core does not say). */
+     transferFee: async ({ to, amount }) => {
+       const [{ acc, ctx }] = await contexts(true);
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -232,24 +232,29 @@
+   hint("Checking the backup…", "restore-hint");
+   const { kind, data } = readBackup(await file.text());
+   if (kind === "key") {
++    if (!cfg.ice.allowTestKey) throw new Error("This network has no test keys: a test key backup cannot be used here.");
+     const { loadCoreWeb } = await import("../src/iceroot/core-web.mjs");
+     const core = await loadCoreWeb("iceroot_sdk_ffi.wasm");
+     const chain = core.loadChain({ network: JSON.stringify(cfg.ice.network), chainId: cfg.ice.chainId, genesisHash: cfg.ice.genesisHash, relays: cfg.ice.relays });
+     const current = load("testSeed", null);
+     const seed = checkKeyBackup(data, { network: cfg.name, hrp: cfg.ice.hrp, derive: (x) => core.keyFromSeed(chain, x).address, current });
+     if (current) return hint("This test key is already in this browser.", "restore-hint");
+-    if (!window.confirm(`Restore the test key of\n${data.address}\ninto this browser?`)) return hint("Not restored.", "restore-hint");
+-    if (!keep("testSeed", seed)) throw new Error("This browser could not save the key (storage full or disabled).");
++    if (!window.confirm(`Restore the test key of\n${data.address}\ninto this browser?\n\nOnly a file you downloaded yourself: whoever made or has this file can spend from this key. A restored key only finishes the swaps made with it and moves its ROOT out (Send); it is never used for a new swap.`)) return hint("Not restored.", "restore-hint");
++    // Marked as restored: the page cannot know who else holds this seed (see refreshStart).
++    if (!keep("testSeedRestored", true) || !keep("testSeed", seed)) throw new Error("This browser could not save the key (storage full or disabled).");
+     testKey = null;
+     await ensureTestKey();
+     return hint(`Test key restored: ${short(data.address)}. You can now restore the swaps made with it.`, "restore-hint");
+   }
+-  if (load("testSeed", null)) await ensureTestKey(); // never makes a new key here: only loads the one saved
++  if (load("testSeed", null) && cfg.ice.allowTestKey) await ensureTestKey(); // never makes a new key here: only loads the one saved
+   const { rec, summary } = await checkSwapBackup(data, { m, tokens: cfg.evm.tokens, network: cfg.name, existing: swaps(), testKeyAddress: testKey?.key.address ?? null });
+   const t = summary.token;
+   const what = summary.side === "sell" ? `Sell ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}` : `Buy ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}`;
+   const ok = window.confirm(`Restore this swap?\n\n${what}\nYour IceRoot address: ${summary.userIce}\nYour Ethereum address: ${summary.userEvm}\nResolver: ${summary.resolverEvm}\n\nYour lock was found on chain with these terms. Check that these are your addresses.`);
+   if (!ok) return hint("Not restored.", "restore-hint");
++  // Checked again now: the chain reads and the dialog took time, and save() would merge over a copy
++  // of this swap saved meanwhile (the same file in another tab), dropping what it has done since.
++  if (swaps()[rec.id]) throw new Error("This swap was saved in this browser while the backup was being checked (another tab?): open it from the list of swaps instead.");
+   save(rec);
+   hint(`Swap restored: ${what}.`, "restore-hint");
+   await openFlow(rec);
+@@ -264,6 +269,7 @@
+   let seed = load("testSeed", null);
+   if (!seed) {
+     seed = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
++    keep("testSeedRestored", false);
+     keep("testSeed", seed);
+   }
+   testKey = { core, chain, key: core.keyFromSeed(chain, seed), seed };
+@@ -275,6 +281,7 @@
+   $("test-key").replaceChildren(
+     el("div", { class: "r" }, el("span", { class: "k" }, "Address"), el("span", { class: "v" }, testKey.key.address), copyBtn(testKey.key.address)),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Balance"), el("span", { class: "v" }, bal == null ? "unknown" : rootFmt(bal)), el("button", { class: "copy", type: "button", onclick: renderTestKey }, "refresh")),
++    ...(load("testSeedRestored", false) ? [el("div", { class: "r" }, el("span", { class: "k" }, "Origin"), el("span", { class: "v" }, "restored from a backup file: whoever has that file can spend from this key. Do not fund it; finish its swaps and send its ROOT to your own wallet."), el("span"))] : []),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Backup"), el("span", { class: "v" }, "the key's seed, for a refund from another device"), el("button", { class: "copy", type: "button", onclick: () => download("tidelock-test-key.json", JSON.stringify({ network: cfg.name, address: testKey.key.address, seed: testKey.seed }, null, 2)) }, "download")),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Send"), el("span", { class: "v" }, "move ROOT from this key to your own wallet"), el("button", { class: "copy", type: "button", onclick: () => ($("send-form").hidden = !$("send-form").hidden) }, "send")),
+     el("div", { id: "send-form", hidden: true },
+@@ -300,21 +307,45 @@
+   return { to, amount };
+ }
+ 
+-/** Fills in the whole balance less the transfer fee. */
++/**
++ * What the unfinished swaps of this key still need from it. A purchase whose secret is out must
++ * claim its ROOT FROM this key, again until it lands: nothing is sent while one is open. Every other
++ * unfinished swap keeps two fees here (its claim or its refund, and one resend).
++ */
++function keyDuties(fee) {
++  const open = Object.values(swaps()).filter((r) => r.quote && r.iceMode === "key" && r.request?.userIce === testKey.key.address && !["completed", "refunded", "no_quote"].includes(r.state));
++  const mustClaim = open.filter((r) => r.side === "buy" && !secretStillPrivate(r));
++  if (mustClaim.length) throw new Error("A purchase made with this key still has to claim its ROOT, and the claim fee is paid from this key: finish that swap first.");
++  return BigInt(open.length) * 2n * (fee ?? 0n);
++}
++
++/** Fills in the whole balance less the transfer fee and what the swaps of this key still need. */
+ async function sendMax() {
+   const { to } = sendTerms(false);
+   const bal = await ice.balance(testKey.key.address);
+   const fee = (await keySigner({ ...testKey, ice, iceAll }).transferFee({ to, amount: bal })) ?? 0n;
+-  if (bal <= fee) throw new Error("Nothing to send: the balance does not cover the fee.");
+-  $("send-amount").value = formatUnits(bal - fee, 18, 18);
++  const reserve = keyDuties(fee);
++  if (bal <= fee + reserve) throw new Error(`Nothing to send: the balance does not cover the fee${reserve ? ` and the ${rootFmt(reserve)} kept for the fees of this key's unfinished swaps` : ""}.`);
++  $("send-amount").value = formatUnits(bal - fee - reserve, 18, 18);
+ }
+ 
+ /** Sends ROOT from the test key to an address the user typed, after a check of balance and fee and a confirmation. */
++let sending = false; // one transfer at a time: a second click while one is out is refused
+ async function sendFromTestKey() {
++  if (sending) throw new Error("A transfer is being sent: wait for it.");
++  sending = true;
++  try {
++    await sendOnce();
++  } finally {
++    sending = false;
++  }
++}
++async function sendOnce() {
+   const { to, amount } = sendTerms();
+   const signer = keySigner({ ...testKey, ice, iceAll });
+   const [bal, fee] = await Promise.all([ice.balance(testKey.key.address), signer.transferFee({ to, amount })]);
+-  if (amount + (fee ?? 0n) > bal) throw new Error(`Not enough ROOT: the balance is ${rootFmt(bal)}${fee != null ? ` and the fee ${rootFmt(fee)}` : ""}. Use "max".`);
++  const reserve = keyDuties(fee);
++  if (amount + (fee ?? 0n) + reserve > bal) throw new Error(`Not enough ROOT: the balance is ${rootFmt(bal)}${fee != null ? ` and the fee ${rootFmt(fee)}` : ""}${reserve ? `, and ${rootFmt(reserve)} stays for the fees of this key's unfinished swaps` : ""}. Use "max".`);
+   if (!window.confirm(`Send ${rootFmt(amount)} to\n${to}\n${fee != null ? `Network fee: ${rootFmt(fee)}\n` : ""}A transfer cannot be undone.`)) return hint("Not sent.", "send-hint");
+   hint("Sending…", "send-hint");
+   const id = await signer.transfer({ to, amount });
+@@ -372,6 +403,7 @@
+   let why = "";
+   if (!account) why = "Connect your Ethereum wallet to continue.";
+   else if (!iceOk) why = iceMode === "key" ? "Loading the test key…" : `Enter your IceRoot address (it starts with ${cfg.ice.hrp}1).`;
++  else if (iceMode === "key" && load("testSeedRestored", false)) why = "This test key was restored from a file, so someone else may hold it: it only finishes its own swaps and sends its ROOT out. Use your desktop wallet for a new swap.";
+   else if (!units) why = "Enter an amount.";
+   $("start").disabled = Boolean(why);
+   hint(why);
+@@ -380,6 +412,7 @@
+ // ------------------------------------------------------------------ quotes
+ 
+ async function getQuotes() {
++  if (iceMode === "key" && load("testSeedRestored", false)) throw new Error("A restored test key is never used for a new swap.");
+   $("start").disabled = true;
+   hint("Asking the resolvers for firm quotes…");
+   const rec = await requestQuotes(m, { side, token: token.address, rootAmount: rootUnits().toString(), userIce: iceAddress(), userEvm: account, waitMs: cfg.board.quoteWaitMs ?? 12_000 });

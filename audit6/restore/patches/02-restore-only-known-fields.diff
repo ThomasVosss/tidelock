@@ -1,0 +1,75 @@
+--- a/src/client/restore.mjs
++++ b/src/client/restore.mjs
+@@ -8,7 +8,7 @@
+ //  - a swap with no lock yet is refused: restoring it could only lead to a new lock;
+ //  - the secret must hash to the file's hash lock, and the swap must be for this market;
+ //  - nothing already on this device is overwritten (a swap with the same id, or another test key);
+-//  - only known fields are copied, and the swap starts again from "your lock exists": every later
++//  - only known fields are copied, each checked for its type, and the swap starts again from "your lock exists": every later
+ //    step is read back from the chains, never taken from the file.
+ // Text from the file is only ever shown as text (see `el` in the web app).
+ 
+@@ -78,14 +78,33 @@
+   if (!EVM.test(String(r.userEvm)) || !EVM.test(String(q.resolverEvm))) fail("its Ethereum addresses are malformed");
+   const userLock = strip0x(s.userLock);
+   if (!HEX64.test(userLock)) fail("it has no lock of yours yet (nothing to recover: just start a new swap)");
+-  const iceMode = s.iceMode === "key" ? "key" : "wallet";
+-  if (iceMode === "key" && testKeyAddress !== r.userIce) fail("it was made with a test key that is not in this browser: restore that key's backup first");
++  // A swap of the test key in this browser is driven with that key, whatever the file says.
++  const iceMode = s.iceMode === "key" || (testKeyAddress != null && testKeyAddress === String(r.userIce)) ? "key" : "wallet";
++  if (iceMode === "key" && testKeyAddress !== String(r.userIce)) fail("it was made with a test key that is not in this browser: restore that key's backup first");
++  if (BigInt(String(r.rootAmount)) === 0n || BigInt(String(q.tokenAmount)) === 0n) fail("its amounts are malformed");
++
++  // Only known fields, each in its own type: nothing else of the file is kept (no risk result, no
++  // extra keys, no odd types). The terms the order needs come from the checks above and the config.
++  const now = Math.floor(Date.now() / 1000);
++  const hex = (x) => (HEX64.test(strip0x(x)) ? strip0x(x) : null);
++  const time = (x) => (Number.isSafeInteger(x) && x > 0 && x <= now + 366 * 86400 ? x : null);
++  const request = {
++    id, side: s.side, rootAmount: BigInt(String(r.rootAmount)).toString(), userIce: String(r.userIce), userEvm: String(r.userEvm),
++    token: token.address, escrow: m.market.escrow, evmChainId: m.market.evmChainId, iceGenesis: m.market.iceGenesis,
++    hashLock: strip0x(r.hashLock), expiresAt: time(r.expiresAt), pubkey: hex(r.pubkey),
++  };
++  const quote = {
++    id: hex(q.id), pubkey: hex(q.pubkey), requestId: id, side: s.side, rootAmount: request.rootAmount, userIce: request.userIce, userEvm: request.userEvm,
++    token: request.token, escrow: request.escrow, evmChainId: request.evmChainId, hashLock: request.hashLock,
++    tokenAmount: BigInt(String(q.tokenAmount)).toString(), resolverIce: String(q.resolverIce), resolverEvm: String(q.resolverEvm),
++    validUntil: time(q.validUntil) ?? 0, sig: typeof q.sig === "string" && /^0x[0-9a-fA-F]{130}$/.test(q.sig) ? q.sig : null,
++  };
+ 
+   // The user's own lock, read from the chain(s): it must carry exactly the file's terms.
+   const rec = {
+-    v: 1, id, side: s.side, createdAt: Number.isSafeInteger(s.createdAt) ? s.createdAt : Math.floor(Date.now() / 1000),
+-    state: "user_locked", secret, boardSecret: HEX64.test(strip0x(s.boardSecret)) ? strip0x(s.boardSecret) : null,
+-    request: { ...r, id, hashLock: strip0x(r.hashLock) }, quotes: [], problems: [], quote: { ...q },
++    v: 1, id, side: s.side, createdAt: Number.isSafeInteger(s.createdAt) && s.createdAt <= now ? s.createdAt : now,
++    state: "user_locked", secret, boardSecret: hex(s.boardSecret),
++    request, quotes: [], problems: [], quote,
+     userLock, resolverLock: null, claimTx: null, refundTx: null, notes: ["restored from a backup file"], iceMode,
+     tokenInfo: { address: token.address, symbol: token.symbol, decimals: token.decimals },
+     // Once a secret may have left (a claim was sent), the swap treats it as public.
+@@ -95,20 +114,20 @@
+   if (s.side === "sell") {
+     const l = await m.iceLock(userLock).catch(() => null);
+     if (!l) fail("your ROOT lock was not found on IceRoot (every relay must see it)");
+-    if (l.kind !== "htlc" || l.sender !== r.userIce || l.recipient !== q.resolverIce || String(l.amount) !== String(r.rootAmount) || strip0x(l.hashLock) !== rec.request.hashLock) fail("the ROOT lock on IceRoot does not match the file");
++    if (l.kind !== "htlc" || l.sender !== request.userIce || l.recipient !== quote.resolverIce || String(l.amount) !== request.rootAmount || strip0x(l.hashLock) !== rec.request.hashLock) fail("the ROOT lock on IceRoot does not match the file");
+     rec.iceExpiryHeight = Number(l.expiryHeight);
+     // Claimed on chain: the resolver used the secret, so it is public whatever the file says.
+     if (l.state === "claimed") rec.secretOut = true;
+   } else {
+     const l = await readEvmLock(m.evmPub, m.market.escrow, `0x${userLock}`).catch(() => null);
+     if (!l) fail(`your ${token.symbol} lock was not found on Ethereum`);
+-    if (!sameEvm(l.sender, r.userEvm) || !sameEvm(l.recipient, q.resolverEvm) || !sameEvm(l.token, r.token) || String(l.amount) !== String(q.tokenAmount) || strip0x(l.hashLock) !== rec.request.hashLock) fail(`the ${token.symbol} lock on Ethereum does not match the file`);
++    if (!sameEvm(l.sender, request.userEvm) || !sameEvm(l.recipient, quote.resolverEvm) || !sameEvm(l.token, request.token) || String(l.amount) !== quote.tokenAmount || strip0x(l.hashLock) !== rec.request.hashLock) fail(`the ${token.symbol} lock on Ethereum does not match the file`);
+     rec.evmExpiry = Number(l.expiry);
+     if (l.state === 2) rec.secretOut = true; // claimed on chain: the secret is public
+   }
+   const summary = {
+-    side: s.side, rootAmount: r.rootAmount, tokenAmount: q.tokenAmount, token,
+-    userIce: r.userIce, userEvm: r.userEvm, resolverIce: q.resolverIce, resolverEvm: q.resolverEvm, userLock,
++    side: s.side, rootAmount: request.rootAmount, tokenAmount: quote.tokenAmount, token,
++    userIce: request.userIce, userEvm: request.userEvm, resolverIce: quote.resolverIce, resolverEvm: quote.resolverEvm, userLock,
+   };
+   return { rec, summary };
+ }

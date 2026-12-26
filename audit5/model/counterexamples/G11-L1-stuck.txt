@@ -1,0 +1,21 @@
+G11: BUY, both honest, r5 behaviour: one 1-block reorganization drops the resolver's claim
+property violated: L1-stuck
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: waits | resolver: funds: ROOT lock, expiry tip+54u
+      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+71t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; rP in block: ROOT lock made | user: waits | resolver: its ROOT lock is on chain
+      => t=2 (0.33 h) ROOT open expiry tip+51u fin=tip-4u; tokens open expiry now+70t; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: claims the ROOT (secret out)
+      => t=4 (0.67 h) ROOT open expiry tip+45u fin=tip-4u; tokens open expiry now+68t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: ROOT claimed | user: claimed (agreed), waiting for finality | resolver: claims the tokens
+      => t=5 (0.83 h) ROOT claimed expiry tip+42u fin=tip-4u; tokens open expiry now+67t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; ecP in block: tokens claimed | user: claimed (agreed), waiting for finality | resolver: the user's token lock is claimed: claim final, done
+      => t=6 (1.00 h) ROOT claimed expiry tip+39u fin=tip-4u; tokens claimed expiry now+66t; user{secretOut:1 term:0} resolver{done:2 lock:2 claim:2} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; Ethereum reorganization (1 blocks) drops the claim | user: completed (agreed)
+      => t=7 (1.17 h) ROOT claimed expiry tip+36u fin=tip-4u; tokens open expiry now+65t; user{secretOut:1 term:1} resolver{done:2 lock:2 claim:2} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 138 tick(s) with nothing but blocks ...
+  ice +3u fin lazy
+      => t=146 (24.33 h) ROOT claimed expiry tip-9u fin=tip-4u; tokens open expiry now-2t; user{secretOut:1 term:1} resolver{done:2 lock:2 claim:2} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

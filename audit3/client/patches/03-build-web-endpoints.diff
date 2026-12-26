@@ -1,0 +1,21 @@
+--- a/scripts/build-web.mjs
++++ b/scripts/build-web.mjs
+@@ -27,7 +27,17 @@
+ // The page may connect only to the hosts its configuration names (and the free screening service it
+ // offers): a script that ever ran in the page could not send anything elsewhere.
+ const urls = [config.evm?.rpcUrl, ...(config.ice?.relays ?? []), config.ice?.indexer, ...(config.board?.relays ?? []), config.risk?.explorerUrl, ...(config.risk?.listUrls ?? []), "https://public.chainalysis.com"].filter(Boolean);
+-const origins = [...new Set(urls.map((u) => new URL(u).origin))];
++// Each one must be a plain endpoint: TLS (cleartext only for this machine), no user info that
++// hides the real host, no wildcard, no data:/blob: or other scheme.
++const LOCAL = /^(127\.\d+\.\d+\.\d+|localhost|\[::1\])$/;
++const origins = [...new Set(urls.map((u) => {
++  const x = new URL(u);
++  const ok = ["https:", "wss:"].includes(x.protocol) || (["http:", "ws:"].includes(x.protocol) && LOCAL.test(x.hostname));
++  if (!ok) throw new Error(`config: ${u}: only https:// and wss:// endpoints (http:// and ws:// only on this machine)`);
++  if (x.username || x.password) throw new Error(`config: ${u}: no user info in an endpoint URL`);
++  if (!/^[a-z0-9.\-]+$|^\[[0-9a-f:]+\]$/i.test(x.hostname) || x.hostname.includes("*")) throw new Error(`config: ${u}: not a plain host name`);
++  return x.origin;
++}))];
+ const html = readFileSync(`${root}web/index.html`, "utf8");
+ if (!html.includes("connect-src *")) throw new Error("index.html: the CSP placeholder 'connect-src *' is missing");
+ writeFileSync(`${out}/index.html`, html.replace("connect-src *", `connect-src 'self' ${origins.join(" ")}`));

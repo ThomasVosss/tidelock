@@ -1,0 +1,16 @@
+G10: BUY, adversarial resolver never locks: one 1-block reorganization (the user's refund)
+property violated: S1-user-stuck
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 71 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: refunds the tokens
+      => t=72 (12.00 h) ROOT none; tokens open expiry now+0t; pending erP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; erP in block: tokens refunded | user: refunded
+      => t=73 (12.17 h) ROOT none; tokens refunded expiry now-1t; user{secretOut:0 term:2} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy; Ethereum reorganization (1 blocks) drops the refund
+      => t=75 (12.50 h) ROOT none; tokens open expiry now-2t; user{secretOut:0 term:2} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 70 tick(s) with nothing but blocks ...
+  ice +3u fin lazy
+      => t=146 (24.33 h) ROOT none; tokens open expiry now-2t; user{secretOut:0 term:2} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

@@ -1,0 +1,59 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -21,8 +21,41 @@
+ const nowS = () => Math.floor(Date.now() / 1000);
+ const min = (a, b) => (a < b ? a : b);
+ 
++/**
++ * Refuses values that make the resolver unsafe, before anything is started. Each check names the
++ * setting. `config.unsafeOk: ["name", ...]` lets an operator keep one on purpose, on test networks.
++ */
++export function checkConfig(config, timing) {
++  const bad = [];
++  const ok = new Set(config.unsafeOk ?? []);
++  const mainnet = Number(config.evm?.chainId) === 1;
++  const norm = (u) => {
++    const x = new URL(u);
++    return `${x.protocol}//${x.hostname.toLowerCase()}:${x.port || (x.protocol === "https:" ? 443 : 80)}${x.pathname.replace(/\/+$/, "")}`;
++  };
++  const relays = new Set((config.ice?.relays ?? []).map(norm));
++  const minRelays = config.ice?.minRelays ?? (mainnet ? 2 : 1);
++  if (relays.size < minRelays) bad.push(`ice.relays: ${relays.size} distinct relay(s), ${minRelays} needed (ice.minRelays)`);
++  if (relays.size !== (config.ice?.relays ?? []).length) bad.push("ice.relays: the same relay is listed more than once (spelled differently)");
++  if (config.ice?.maxFee != null && !(BigInt(config.ice.maxFee) > 0n && BigInt(config.ice.maxFee) <= 100n * 10n ** 18n)) bad.push("ice.maxFee: must be above 0 and at most 100 ROOT");
++  if ((config.evm?.minConfirmations ?? 12) < (mainnet ? 12 : 1)) bad.push(`evm.minConfirmations: at least ${mainnet ? 12 : 1}`);
++  if (timing.safetySeconds < DEFAULT_TIMING.safetySeconds) bad.push(`timing.safetySeconds: at least ${DEFAULT_TIMING.safetySeconds}`);
++  if (timing.revealMarginSeconds < DEFAULT_TIMING.revealMarginSeconds) bad.push(`timing.revealMarginSeconds: at least ${DEFAULT_TIMING.revealMarginSeconds}`);
++  if (config.risk?.failClosed === false) bad.push("risk.failClosed: false lets unchecked addresses through when a source is down");
++  for (const k of ["explorer", "api"]) {
++    const name = config.risk?.[k]?.envKey;
++    if (name && /^RESOLVER_|KEY$|SEED|PHRASE|SECRET/i.test(name) && !/^[A-Z0-9_]*API_KEY$/.test(name)) bad.push(`risk.${k}.envKey: ${name} looks like a signing secret; it would be sent to ${config.risk[k].url}`);
++    if (name && /^RESOLVER_/.test(name)) bad.push(`risk.${k}.envKey: never a RESOLVER_ variable`);
++  }
++  if (!/^https?:/.test(config.evm?.rpcUrl ?? "")) bad.push("evm.rpcUrl");
++  if ((config.evm?.fromBlock ?? 0) === 0 && mainnet) bad.push("evm.fromBlock: set it to the escrow's deployment block");
++  const left = bad.filter((b) => !ok.has(b.split(":")[0]));
++  if (left.length) throw new Error(`unsafe configuration:\n  ${left.join("\n  ")}`);
++}
++
+ export async function startResolver(config, env = process.env) {
+   const timing = { ...DEFAULT_TIMING, ...(config.timing ?? {}) };
++  checkConfig(config, timing);
+   // Every IceRoot relay is asked, and they must agree (see readLockAgreed and statusAgreed): one
+   // relay that lags or lies cannot decide when a lock is final, how much time is left, or the fee.
+   const networkInfo = JSON.parse(readFileSync(config.ice.network, "utf8"));
+@@ -88,10 +121,12 @@
+     urlLists = got;
+     rebuild();
+   };
++  // An API key comes from its own variable; the resolver's signing secrets are never handed out.
++  const apiKeyOf = (name) => (name && !/^RESOLVER_/.test(name) ? env[name] : undefined);
+   const buildRisk = () => makeRiskChecker({
+     pub: evm.pub, escrow, listed, log, failClosed: rc.failClosed !== false, cacheSeconds: rc.cacheSeconds ?? 600,
+-    explorer: rc.explorer?.url ? { ...rc.explorer, chainId: rc.explorer.chainId ?? config.evm.chainId, apiKey: rc.explorer.envKey ? env[rc.explorer.envKey] : undefined } : null,
+-    api: rc.api?.url ? { ...rc.api, apiKey: rc.api.envKey ? env[rc.api.envKey] : undefined } : null,
++    explorer: rc.explorer?.url ? { ...rc.explorer, chainId: rc.explorer.chainId ?? config.evm.chainId, apiKey: apiKeyOf(rc.explorer.envKey) } : null,
++    api: rc.api?.url ? { ...rc.api, apiKey: apiKeyOf(rc.api.envKey) } : null,
+   });
+   let risk = buildRisk();
+   reloadLists();

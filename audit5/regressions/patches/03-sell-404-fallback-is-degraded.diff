@@ -1,0 +1,14 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -333,7 +333,10 @@
+     // readLockAgreed returns null as soon as one relay answers 404: the user's own lock must still
+     // come back. Any relay that shows it is enough for the refund (the chain judges it).
+     const any = await m.iceLockAny(rec.userLock).catch(() => null);
+-    if (any) [mine, tip] = [any, tip ?? (await m.iceStatusAny().catch(() => null))];
++    if (any) {
++      [mine, tip] = [any, tip ?? (await m.iceStatusAny().catch(() => null))];
++      rec.iceDegraded = true; // one relay's view: enough for a refund, never for a terminal state
++    }
+   }
+   if (rec.resolverLock && !rec.resolverLockChecked) rec.resolverLock = null; // records from before: look again
+   if (!rec.resolverLock) {

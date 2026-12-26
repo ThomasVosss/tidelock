@@ -1,0 +1,37 @@
+diff --git a/web/app.mjs b/web/app.mjs
+index c21f00d..5f813ae 100644
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -105,6 +105,9 @@ async function init() {
+   const chain = { id: cfg.evm.chainId, name: cfg.evm.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [cfg.evm.rpcUrl] } } };
+   readPub = createPublicClient({ chain, transport: http(cfg.evm.rpcUrl, { retryCount: 2 }), pollingInterval: 4000 });
+   pool = new RelayPool(cfg.board.relays);
++  // Every lock, event and confirmation is read from this endpoint: it must serve the chain the wallet
++  // is held to (ensureChain), or the page would watch one chain while the wallet pays on another.
++  await sameChain(readPub, cfg.evm.rpcUrl);
+   // The escrow must be a contract on this chain: an address with no code would take an ETH lock as
+   // a plain transfer and keep it for good.
+   const code = await readPub.getCode({ address: cfg.evm.escrow }).catch(() => null);
+@@ -143,6 +146,14 @@ async function init() {
+   }
+ }
+ 
++/** Throws unless the endpoint `url` (read through `pub`) answers this config's chain id. */
++async function sameChain(pub, url) {
++  const served = await pub.getChainId().catch(() => null);
++  if (served !== cfg.evm.chainId) {
++    throw new Error(`the Ethereum endpoint ${new URL(url).host} ${served == null ? "does not say which chain it serves" : `serves chain ${served}`}, not ${cfg.evm.name} (${cfg.evm.chainId}): check config.json`);
++  }
++}
++
+ let downloadedLists = [];
+ /** The free checks: the escrow's oracle, the bundled list and the lists of the config (always); an
+  *  Etherscan key adds direct exposure, a Chainalysis key its sanctions API (both optional, kept here). */
+@@ -210,6 +221,7 @@ async function evmAct() {
+     const url = cfg.evm.secondViewRpcUrl;
+     if (!url || url === cfg.evm.rpcUrl) throw new Error("This network needs an independent second Ethereum endpoint (cfg.evm.secondViewRpcUrl), different from cfg.evm.rpcUrl, before a secret is revealed.");
+     checkPub = createPublicClient({ chain: evmWallet.chain, transport: http(url, { retryCount: 2 }) });
++    await sameChain(checkPub, url); // a second view of another chain is no view of this one
+   } else {
+     checkPub = createPublicClient({ chain: evmWallet.chain, transport: custom(window.ethereum) });
+   }

@@ -1,0 +1,79 @@
+--- a/src/board/nostr.mjs
++++ b/src/board/nostr.mjs
+@@ -117,6 +117,7 @@
+   #subs = new Map(); // subId -> { filters, onEvent, seen: Set, eose: Set, onEose }
+   #pendingOk = new Map(); // event id -> [{ resolve }]
+   #closed = false;
++  #notices = [];
+   #log;
+   #WS;
+ 
+@@ -192,9 +193,13 @@
+     const [type, a, b, c] = msg;
+     if (type === "EVENT") {
+       const s = this.#subs.get(a);
+-      if (!s || !verifyEvent(b) || !s.filters.some((f) => matches(f, b))) return; // never trust a relay's content
++      if (!s || typeof b?.id !== "string") return;
++      // Duplicates first: a copy of an event already verified costs nothing (a relay can send the
++      // same event without end). An id never seen is verified before it is remembered.
+       if (s.seen.has(b.id)) return;
++      if (!verifyEvent(b) || !s.filters.some((f) => matches(f, b))) return; // never trust a relay's content
+       s.seen.add(b.id);
++      if (s.seen.size > 50_000) s.seen.delete(s.seen.values().next().value); // bounded, oldest first
+       // A handler may be async: its rejection is caught too, so one bad event never ends the process.
+       try {
+         Promise.resolve(s.onEvent(b, url)).catch((e) => this.#log(`board handler: ${e?.message ?? e}`));
+@@ -212,7 +217,12 @@
+       const waiting = this.#pendingOk.get(a);
+       if (waiting) for (const w of waiting) w({ url, ok: b === true, message: c ?? "" });
+     } else if (type === "NOTICE") {
+-      this.#log(`board relay ${url}: ${a}`);
++      // Relay text is untrusted: one line, printable characters, short, and at most a few a minute.
++      const t = Date.now();
++      this.#notices = (this.#notices ?? []).filter((x) => x > t - 60_000);
++      if (this.#notices.length >= 10) return;
++      this.#notices.push(t);
++      this.#log(`board relay ${url}: ${JSON.stringify(String(a).slice(0, 200))}`);
+     }
+   }
+ 
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -17,7 +17,10 @@
+ import { RelayPool, boardPublicKey, powBits } from "../board/nostr.mjs";
+ import { KIND, REQUEST_POW_BITS, makeAnnounce, makeLocked, makeQuote, marketTag, readRequest, readTake } from "../board/events.mjs";
+ 
+-const log = (...a) => console.log(new Date().toISOString(), "[resolver]", ...a);
++// Text from relays, nodes and HTTP sources reaches the log through error messages: one line each,
++// no control characters, bounded.
++const clean = (x) => String(x).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").slice(0, 500);
++const log = (...a) => console.log(new Date().toISOString(), "[resolver]", ...a.map(clean));
+ const nowS = () => Math.floor(Date.now() / 1000);
+ const min = (a, b) => (a < b ? a : b);
+ 
+@@ -266,6 +269,12 @@
+ 
+   const perAuthor = new Map(); // board key -> [timestamps]
+   let quoteTimes = []; // every quote signed in the last minute, all requesters together
++  // perAuthor keys are free to mint: drop the idle ones every minute.
++  const sweep = setInterval(() => {
++    const t = Date.now() - 60_000;
++    for (const [k, v] of perAuthor) if (!v.some((x) => x > t)) perAuthor.delete(k);
++  }, 60_000);
++  sweep.unref?.();
+   const recentOf = (map, k, n) => {
+     const r = (map.get(k) ?? []).filter((t) => t > Date.now() - 60_000);
+     map.set(k, r);
+@@ -342,8 +351,12 @@
+   const lockTaken = (lockId, self) => Object.values(mine).some((x) => x !== self && x.userLock && (x.lockSeen || x.lockTx || x.myLock) && strip0x(String(x.userLock)) === strip0x(String(lockId)));
+ 
+   function onTake(ev) {
++    // The pool verified the event once. Only the swap it names is looked at, so a TAKE costs one
++    // check whatever the number of open quotes.
++    const named = new Set(ev.tags.filter((t) => t[0] === "e").map((t) => t[1]));
+     for (const e of Object.values(mine)) {
+       if (e.userLock || e.done) continue;
++      if (e.request.pubkey !== ev.pubkey || !named.has(e.request.id)) continue;
+       const t = readTake(ev, e.request, e.quote);
+       if (!t) continue;
+       if (nowS() > e.quote.validUntil + timing.orderLockWindowSeconds) return log(`${e.request.side} ${e.request.id.slice(0, 8)}: taken too late, ignored`);

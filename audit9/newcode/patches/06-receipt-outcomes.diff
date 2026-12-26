@@ -1,0 +1,45 @@
+--- a/src/client/report.mjs	2026-12-25 21:08:32.000000000 +0100
++++ b/src/client/report.mjs	2026-12-25 22:11:45.723078916 +0100
+@@ -5,9 +5,9 @@
+ //
+ // A receipt shows both locks of the swap and the one fact that ties them together: the same SHA-256
+ // hash lock, opened by the same secret. Anyone can check it on the two public chains.
+-import { sha256 } from "viem";
++import { sha256, verifyMessage } from "viem";
+ import { ESCROW_ABI, readEvmLock } from "../evm.mjs";
+-import { formatUnits, orderOf, sameEvm, strip0x, with0x } from "../protocol.mjs";
++import { formatUnits, orderOf, quoteMessage, sameEvm, strip0x, with0x } from "../protocol.mjs";
+ 
+ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+ const iso = (sec) => (sec ? new Date(sec * 1000).toISOString().replace(".000Z", "Z") : "");
+@@ -63,8 +63,19 @@
+   // The secret shown is the one that opens the hash lock, or none.
+   const opens = (x) => typeof x === "string" && /^(0x)?[0-9a-fA-F]{64}$/.test(x) && strip0x(sha256(with0x(x))) === hashLock;
+   const evmState = ["none", "open", "claimed", "refunded"][evmLock?.state ?? 0];
+-  const consistent = !problems.some((x) => /another escrow|same address/.test(x));
+-  const outcome = !consistent ? "not verified" : evmState === "claimed" && iceLock?.state === "claimed" ? "completed" : evmState === "refunded" || iceLock?.state === "refunded" ? "refunded" : "in progress";
++  // The counterparty's signature over every term of the order: without it the record's quote is only
++  // this device's notes (two addresses of one holder can make both locks at any price).
++  const q = rec.quote ?? {};
++  const signedTerms = { ...o, requestId: rec.request?.id, validUntil: q.validUntil };
++  const sigOk = typeof q.sig === "string" && (await verifyMessage({ address: o.resolverEvm, message: quoteMessage(signedTerms), signature: q.sig }).catch(() => false));
++  if (!sigOk) problems.push("the quote does not carry a valid signature of the counterparty named in it");
++  // One leg claimed and the other refunded is not "nothing was exchanged": the record does not say
++  // one exchange, and neither does the receipt.
++  const claimedLeg = evmState === "claimed" || iceLock?.state === "claimed";
++  const refundedLeg = evmState === "refunded" || iceLock?.state === "refunded";
++  if (claimedLeg && refundedLeg) problems.push("one leg was claimed and the other refunded: the two legs did not settle as one exchange");
++  const consistent = !problems.some((x) => /another escrow|same address|valid signature|did not settle/.test(x));
++  const outcome = !consistent ? "not verified" : evmState === "claimed" && iceLock?.state === "claimed" ? "completed" : refundedLeg ? "refunded" : "in progress";
+   const revealed = [claimed?.args?.secret ? strip0x(claimed.args.secret) : null, iceLock?.secret ?? null].find(opens) ?? null;
+   const fill = (tpl, id) => (tpl ? tpl.replace("{id}", id) : null);
+   return {
+@@ -327,7 +338,7 @@
+   table([
+     ["Your IceRoot address", r.you.iceroot, { mono: true }],
+     ["Your Ethereum address", r.you.evm, { mono: true }],
+-    ["Counterparty", "An independent liquidity provider (resolver) that signed the price quote:", {}],
++    ["Counterparty", "The liquidity provider (resolver) whose key signed the price quote. This receipt cannot show who controls that key:", {}],
+     ["  on IceRoot", r.counterparty.iceroot, { mono: true }],
+     ["  on Ethereum", r.counterparty.evm, { mono: true }],
+     ["Smart contract used", r.networks.escrow, { mono: true }],

@@ -1,0 +1,86 @@
+{
+  "name": "my resolver",
+  "stateFile": "./data/resolver-state.json",
+  "pollMs": 5000,
+  "quoteTtlSeconds": 180,
+  "announceEverySeconds": 300,
+  "board": {
+    "relays": [
+      "ws://127.0.0.1:7447",
+      "wss://relay.damus.io",
+      "wss://nos.lol"
+    ]
+  },
+  "ice": {
+    "relays": [
+      "http://127.0.0.1:17669/api",
+      "https://api-testnet.iceroot.com/api"
+    ],
+    "network": "./config/iceroot-testnet.network.json",
+    "chainId": 17668,
+    "genesisHash": "355df584875be7a1f2d5c581afc3e6cb161e70fc9ea114922336139c16a9f454",
+    "maxFee": "5000000000000000000"
+  },
+  "evm": {
+    "chainId": 11155111,
+    "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com",
+    "escrow": "0xESCROW_ADDRESS_FROM_DEPLOY",
+    "fromBlock": 0,
+    "minConfirmations": 12
+  },
+  "markets": [
+    {
+      "token": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+      "symbol": "ETH",
+      "decimals": 18,
+      "gasReserve": "20000000000000000",
+      "pricing": {
+        "source": "fixed",
+        "sellPricePerRoot": "98000000000000",
+        "buyPricePerRoot": "102000000000000"
+      },
+      "limits": {
+        "minRoot": "250000000000000000000",
+        "maxRoot": "5000000000000000000000"
+      }
+    },
+    {
+      "token": "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+      "symbol": "USDC",
+      "decimals": 6,
+      "pricing": {
+        "source": "fixed",
+        "sellPricePerRoot": "245000",
+        "buyPricePerRoot": "255000"
+      },
+      "limits": {
+        "minRoot": "250000000000000000000",
+        "maxRoot": "5000000000000000000000"
+      }
+    }
+  ],
+  "rootReserve": "50000000000000000000",
+  "risk": {
+    "listFile": "./config/risk-extra.txt",
+    "listUrls": [
+      "https://raw.githubusercontent.com/0xB10C/ofac-sanctioned-digital-currency-addresses/lists/sanctioned_addresses_ETH.txt"
+    ],
+    "listRefreshHours": 6,
+    "failClosed": true,
+    "cacheSeconds": 600,
+    "explorer": {
+      "url": "https://api.etherscan.io/v2/api",
+      "envKey": "ETHERSCAN_API_KEY"
+    },
+    "api": {
+      "url": "https://public.chainalysis.com/api/v1/address/{address}",
+      "header": "X-API-Key",
+      "flaggedField": "identifications",
+      "envKey": "CHAINALYSIS_API_KEY"
+    }
+  },
+  "repriceToleranceBps": 300,
+  "maxUntakenShare": 0.5,
+  "maxOpenQuotesPerPayer": 2,
+  "maxQuotesPerMinute": 120
+}

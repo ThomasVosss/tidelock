@@ -1,0 +1,57 @@
+--- a/src/protocol.mjs
++++ b/src/protocol.mjs
+@@ -177,7 +177,10 @@
+   if (lock.amount !== BigInt(order.rootAmount)) return fail("wrong ROOT amount");
+   if (strip0x(lock.hashLock) !== strip0x(order.hashLock)) return fail("wrong hash lock");
+   if (!isFinalAt(lock.createdHeight, tip)) return fail("the ROOT lock is not final yet");
+-  const remaining = (lock.expiryHeight - tip.height) * timing.blockSeconds;
++  // A relay's tip may be up to maxStaleSeconds old (accepted by the status check): count it as that
++  // many blocks higher, so the safety window is never shorter than configured.
++  const staleBlocks = Math.ceil((timing.maxStaleSeconds ?? 120) / timing.blockSeconds);
++  const remaining = (lock.expiryHeight - tip.height - staleBlocks) * timing.blockSeconds;
+   const needed = timing.evmShortSeconds + timing.safetySeconds;
+   if (remaining < needed) return fail(`the ROOT lock expires too soon (${remaining}s left, ${needed}s needed)`);
+   return ok({ evmExpiry: nowSeconds + timing.evmShortSeconds });
+@@ -231,7 +234,8 @@
+   if (!isFinalAt(lock.createdHeight, tip)) return fail("the ROOT lock is not final yet");
+   // The claim must be in a block before the expiry height: count from the tip, not the finalized
+   // height, so a finality lag never eats into the margin.
+-  if (lock.expiryHeight - tip.height < timing.finalityMarginBlocks) return fail("too little time left to claim safely: wait for the refund");
++  const staleBlocks = Math.ceil((timing.maxStaleSeconds ?? 120) / timing.blockSeconds);
++  if (lock.expiryHeight - tip.height - staleBlocks < timing.finalityMarginBlocks) return fail("too little time left to claim safely: wait for the refund");
+   return ok();
+ }
+ 
+--- a/test/protocol.test.mjs
++++ b/test/protocol.test.mjs
+@@ -5,6 +5,8 @@
+   DEFAULT_TIMING as T, formatUnits, parseUnits, quoteAmount, quoteMessage, announceMessage, checkRequestShape, checkQuoteAgainst, orderOf,
+   resolverChecksUserIceLock, resolverChecksUserEvmLock, userChecksResolverEvmLock, userChecksResolverIceLock,
+ } from "../src/protocol.mjs";
++// A tip may be up to maxStaleSeconds (120 s) old: the checks count it that many blocks higher.
++const STALE = Math.ceil(120 / 8);
+ 
+ const H = "ab".repeat(32);
+ const ZERO = "0".repeat(64);
+@@ -45,8 +47,8 @@
+   assert.match(bad({}, { finalizedHeight: 99 }).reason, /not final/);
+   assert.match(bad({}, { finalizedHeight: null }).reason, /not final/);
+   // too close to expiry: the resolver keeps its safety window
+-  assert.match(bad({ expiryHeight: tip.height + Math.floor((T.evmShortSeconds + T.safetySeconds) / T.blockSeconds) - 1 }).reason, /too soon/);
+-  assert.equal(bad({ expiryHeight: tip.height + (T.evmShortSeconds + T.safetySeconds) / T.blockSeconds }).ok, true);
++  assert.match(bad({ expiryHeight: tip.height + STALE + Math.floor((T.evmShortSeconds + T.safetySeconds) / T.blockSeconds) - 1 }).reason, /too soon/);
++  assert.equal(bad({ expiryHeight: tip.height + STALE + (T.evmShortSeconds + T.safetySeconds) / T.blockSeconds }).ok, true);
+ });
+ 
+ const evmLock = (over = {}) => ({
+@@ -86,8 +88,8 @@
+   assert.equal(userChecksResolverIceLock({ order, lock, tip }).ok, true);
+   assert.match(userChecksResolverIceLock({ order, lock: { ...lock, recipient: "tice1x" }, tip }).reason, /not for you/);
+   assert.match(userChecksResolverIceLock({ order, lock: { ...lock, createdHeight: 111 }, tip }).reason, /not final/);
+-  assert.match(userChecksResolverIceLock({ order, lock: { ...lock, expiryHeight: tip.height + T.finalityMarginBlocks - 1 }, tip }).reason, /too little time/);
+-  assert.equal(userChecksResolverIceLock({ order, lock: { ...lock, expiryHeight: tip.height + T.finalityMarginBlocks }, tip }).ok, true);
++  assert.match(userChecksResolverIceLock({ order, lock: { ...lock, expiryHeight: tip.height + STALE + T.finalityMarginBlocks - 1 }, tip }).reason, /too little time/);
++  assert.equal(userChecksResolverIceLock({ order, lock: { ...lock, expiryHeight: tip.height + STALE + T.finalityMarginBlocks }, tip }).ok, true);
+   // a finality lag does not shrink the margin: it counts from the tip
+   assert.match(userChecksResolverIceLock({ order, lock: { ...lock, expiryHeight: tip.height + T.finalityMarginBlocks - 1 }, tip: { height: tip.height, finalizedHeight: 100 } }).reason, /too little time|not final/);
+ });

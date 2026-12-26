@@ -1,0 +1,82 @@
+--- a/contracts/SwapEscrow.sol
++++ b/contracts/SwapEscrow.sol
+@@ -92,6 +92,11 @@
+     event NativeCreditWithdrawn(address indexed account, address to, uint256 amount);
+     /// A claim or refund that its own party sent to another address (claimTo, refundTo).
+     event Redirected(bytes32 indexed lockId, address indexed to);
++    /// Where a lock's funds went, how much, and whether native coin was only credited (claim,
++    /// claimTo, refund, refundTo). Emitted before Claimed / Refunded.
++    event Paid(bytes32 indexed lockId, address indexed to, address token, uint256 amount, bool credited);
++    /// A credit sent by pushNativeCredit, with who submitted it (withdrawals keep NativeCreditWithdrawn).
++    event NativeCreditPushed(address indexed account, address indexed submitter, uint256 amount);
+ 
+     // ---------------------------------------------------------------- errors
+ 
+@@ -200,7 +205,7 @@
+     ///         the recipient. Revealing `secret` here is what lets the other side be claimed.
+     function claim(bytes32 lockId, bytes32 secret) external nonReentrant {
+         Lock storage l = _claimable(lockId, secret);
+-        _pay(l.token, l.recipient, l.amount);
++        _pay(lockId, l.token, l.recipient, l.amount);
+         emit Claimed(lockId, secret, msg.sender);
+     }
+ 
+@@ -210,7 +215,7 @@
+         Lock storage l = _claimable(lockId, secret);
+         if (msg.sender != l.recipient) revert NotParty();
+         _checkPayee(to);
+-        _pay(l.token, to, l.amount);
++        _pay(lockId, l.token, to, l.amount);
+         emit Claimed(lockId, secret, msg.sender);
+         emit Redirected(lockId, to);
+     }
+@@ -218,7 +223,7 @@
+     /// @notice Returns an expired, unclaimed lock to its sender. Anyone may submit it.
+     function refund(bytes32 lockId) external nonReentrant {
+         Lock storage l = _refundable(lockId);
+-        _pay(l.token, l.sender, l.amount);
++        _pay(lockId, l.token, l.sender, l.amount);
+         emit Refunded(lockId, msg.sender);
+     }
+ 
+@@ -227,7 +232,7 @@
+         Lock storage l = _refundable(lockId);
+         if (msg.sender != l.sender) revert NotParty();
+         _checkPayee(to);
+-        _pay(l.token, to, l.amount);
++        _pay(lockId, l.token, to, l.amount);
+         emit Refunded(lockId, msg.sender);
+         emit Redirected(lockId, to);
+     }
+@@ -252,7 +257,7 @@
+         nativeCredit[account] = 0;
+         (bool ok, ) = account.call{value: amount}("");
+         if (!ok) revert TransferFailed();
+-        emit NativeCreditWithdrawn(account, account, amount);
++        emit NativeCreditPushed(account, msg.sender, amount);
+     }
+ 
+     // ---------------------------------------------------------------- views
+@@ -309,8 +314,12 @@
+ 
+     /// Pays `value` of `token` to `to`. Native coin that `to` rejects is credited to it instead of
+     /// reverting, so a claim or a refund can always complete.
+-    function _pay(address token, address to, uint256 value) private {
+-        if (token != NATIVE) return _safeTransfer(token, to, value);
++    function _pay(bytes32 lockId, address token, address to, uint256 value) private {
++        if (token != NATIVE) {
++            _safeTransfer(token, to, value);
++            emit Paid(lockId, to, token, value, false);
++            return;
++        }
+         // Bounded gas: enough for any wallet (smart accounts included) to receive, never enough for a
+         // receiver to make the rest of the call run out of gas. Whatever fails is credited.
+         (bool ok, ) = to.call{value: value, gas: NATIVE_PAY_GAS}("");
+@@ -318,6 +327,7 @@
+             nativeCredit[to] += value;
+             emit NativeCredited(to, value);
+         }
++        emit Paid(lockId, to, token, value, !ok);
+     }
+ 
+     function _balance(address token) private view returns (uint256) {

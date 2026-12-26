@@ -1,0 +1,59 @@
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -232,19 +232,21 @@
+   hint("Checking the backup…", "restore-hint");
+   const { kind, data } = readBackup(await file.text());
+   if (kind === "key") {
++    if (!cfg.ice.allowTestKey) throw new Error("This network has no test keys: a test key backup cannot be used here.");
+     const { loadCoreWeb } = await import("../src/iceroot/core-web.mjs");
+     const core = await loadCoreWeb("iceroot_sdk_ffi.wasm");
+     const chain = core.loadChain({ network: JSON.stringify(cfg.ice.network), chainId: cfg.ice.chainId, genesisHash: cfg.ice.genesisHash, relays: cfg.ice.relays });
+     const current = load("testSeed", null);
+     const seed = checkKeyBackup(data, { network: cfg.name, hrp: cfg.ice.hrp, derive: (x) => core.keyFromSeed(chain, x).address, current });
+     if (current) return hint("This test key is already in this browser.", "restore-hint");
+-    if (!window.confirm(`Restore the test key of\n${data.address}\ninto this browser?`)) return hint("Not restored.", "restore-hint");
+-    if (!keep("testSeed", seed)) throw new Error("This browser could not save the key (storage full or disabled).");
++    if (!window.confirm(`Restore the test key of\n${data.address}\ninto this browser?\n\nOnly a file you downloaded yourself: whoever made or has this file can spend from this key. A restored key only finishes the swaps made with it and moves its ROOT out (Send); it is never used for a new swap.`)) return hint("Not restored.", "restore-hint");
++    // Marked as restored: the page cannot know who else holds this seed (see refreshStart).
++    if (!keep("testSeedRestored", true) || !keep("testSeed", seed)) throw new Error("This browser could not save the key (storage full or disabled).");
+     testKey = null;
+     await ensureTestKey();
+     return hint(`Test key restored: ${short(data.address)}. You can now restore the swaps made with it.`, "restore-hint");
+   }
+-  if (load("testSeed", null)) await ensureTestKey(); // never makes a new key here: only loads the one saved
++  if (load("testSeed", null) && cfg.ice.allowTestKey) await ensureTestKey(); // never makes a new key here: only loads the one saved
+   const { rec, summary } = await checkSwapBackup(data, { m, tokens: cfg.evm.tokens, network: cfg.name, existing: swaps(), testKeyAddress: testKey?.key.address ?? null });
+   const t = summary.token;
+   const what = summary.side === "sell" ? `Sell ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}` : `Buy ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}`;
+@@ -267,6 +269,7 @@
+   let seed = load("testSeed", null);
+   if (!seed) {
+     seed = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
++    keep("testSeedRestored", false);
+     keep("testSeed", seed);
+   }
+   testKey = { core, chain, key: core.keyFromSeed(chain, seed), seed };
+@@ -278,6 +281,7 @@
+   $("test-key").replaceChildren(
+     el("div", { class: "r" }, el("span", { class: "k" }, "Address"), el("span", { class: "v" }, testKey.key.address), copyBtn(testKey.key.address)),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Balance"), el("span", { class: "v" }, bal == null ? "unknown" : rootFmt(bal)), el("button", { class: "copy", type: "button", onclick: renderTestKey }, "refresh")),
++    ...(load("testSeedRestored", false) ? [el("div", { class: "r" }, el("span", { class: "k" }, "Origin"), el("span", { class: "v" }, "restored from a backup file: whoever has that file can spend from this key. Do not fund it; finish its swaps and send its ROOT to your own wallet."), el("span"))] : []),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Backup"), el("span", { class: "v" }, "the key's seed, for a refund from another device"), el("button", { class: "copy", type: "button", onclick: () => download("tidelock-test-key.json", JSON.stringify({ network: cfg.name, address: testKey.key.address, seed: testKey.seed }, null, 2)) }, "download")),
+     el("div", { class: "r" }, el("span", { class: "k" }, "Send"), el("span", { class: "v" }, "move ROOT from this key to your own wallet"), el("button", { class: "copy", type: "button", onclick: () => ($("send-form").hidden = !$("send-form").hidden) }, "send")),
+     el("div", { id: "send-form", hidden: true },
+@@ -375,6 +379,7 @@
+   let why = "";
+   if (!account) why = "Connect your Ethereum wallet to continue.";
+   else if (!iceOk) why = iceMode === "key" ? "Loading the test key…" : `Enter your IceRoot address (it starts with ${cfg.ice.hrp}1).`;
++  else if (iceMode === "key" && load("testSeedRestored", false)) why = "This test key was restored from a file, so someone else may hold it: it only finishes its own swaps and sends its ROOT out. Use your desktop wallet for a new swap.";
+   else if (!units) why = "Enter an amount.";
+   $("start").disabled = Boolean(why);
+   hint(why);
+@@ -383,6 +388,7 @@
+ // ------------------------------------------------------------------ quotes
+ 
+ async function getQuotes() {
++  if (iceMode === "key" && load("testSeedRestored", false)) throw new Error("A restored test key is never used for a new swap.");
+   $("start").disabled = true;
+   hint("Asking the resolvers for firm quotes…");
+   const rec = await requestQuotes(m, { side, token: token.address, rootAmount: rootUnits().toString(), userIce: iceAddress(), userEvm: account, waitMs: cfg.board.quoteWaitMs ?? 12_000 });

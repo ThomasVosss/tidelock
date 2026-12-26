@@ -1,0 +1,12 @@
+node_modules/
+build/
+web/dist/
+# a resolver's or a relay's own files (state, stored events); the risk list in data/ is part of the source
+data/*
+!data/risk-list.json
+config/resolver.json
+*.seed
+config/*.seed
+config/risk-extra.txt
+*.tmp
+.env

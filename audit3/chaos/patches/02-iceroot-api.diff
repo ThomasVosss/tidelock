@@ -1,0 +1,22 @@
+--- a/src/iceroot/api.mjs
++++ b/src/iceroot/api.mjs
+@@ -198,6 +198,19 @@
+     return all;
+   }
+ 
++  /** Open hash locks the account made (role sender), every page. */
++  async outgoingHashLocks(address, { max = 5000 } = {}) {
++    const all = [];
++    let offset = 0;
++    while (all.length < max) {
++      const out = await this.#call("/account/locks", { account_identifier: { address }, role: "sender", kind: "htlc", state: "open", limit: 100, offset });
++      all.push(...(out.locks ?? []));
++      if (out.next_offset == null || !out.locks?.length || out.next_offset <= offset) break;
++      offset = out.next_offset;
++    }
++    return all;
++  }
++
+   /** Submits signed transaction bytes. Resolves the id, or throws with the node's refusal. */
+   async submit(bytesHex) {
+     const out = await this.#call("/transaction/submit", { transactions: [{ signed_transaction: bytesHex }] });

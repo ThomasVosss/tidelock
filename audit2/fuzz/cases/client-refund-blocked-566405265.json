@@ -1,0 +1,57 @@
+{
+ "kind": "refund-blocked",
+ "run": {
+  "seed": 566405265,
+  "side": "buy",
+  "token": "native",
+  "nRelays": 3,
+  "faultRate": 0.15,
+  "minConf": 3,
+  "manualSell": false,
+  "manualIce": true,
+  "secret": "18869d3aebd905ab21d5d1acc5f454c0257c2e123a37fd4b9a4fb10ed22acb4c",
+  "reqId": "108a8432c40f60c230b0f84c8cfb9586ccb1986c7c0681836d6127a210abc676",
+  "quoteId": "dc6bf0b882437affe0bc322cad672ffdd8ad9cfb30c5f37c6586c8b6b554cfa5",
+  "boardSeed": "1bfc0cba54ff2ba12f6f878c1eeba407ab1ff79bcb3a9ebad51f5713d1951897",
+  "resolverBoard": "70bb9c7e24d83cd6098d8ccb8f1b803f0a3a6f3e0d4bdbe09c0881a33c68dc60",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "boundary": "ulockExpiry",
+     "off": 1
+    },
+    "blockRate": 1,
+    "lag": 0,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "hash",
+      "expOff": 46
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "fail",
+      "how": "500"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "evm",
+    "manualIce": true,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": false
+   }
+  ]
+ }
+}

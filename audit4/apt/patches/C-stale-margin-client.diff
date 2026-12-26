@@ -1,0 +1,11 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -26,6 +26,8 @@
+   const market = { iceGenesis: cfg.ice.genesisHash, evmChainId: cfg.evm.chainId, escrow: cfg.evm.escrow };
+   const hrp = cfg.ice.hrp;
+   const timing = { ...DEFAULT_TIMING, ...(cfg.timing ?? {}) };
++  // The safety margin must count the same staleness the status check accepts (cfg.ice.maxStaleSeconds).
++  if (cfg.timing?.maxStaleSeconds == null) timing.maxStaleSeconds = cfg.ice?.maxStaleSeconds ?? 120;
+   const announces = new Map(); // lower-case resolver EVM address -> verified announcement
+   const listeners = new Set();
+   const trusted = new Set((cfg.resolvers?.trusted ?? []).map((a) => a.toLowerCase()));

@@ -1,0 +1,44 @@
+--- a/src/client/swap.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/src/client/swap.mjs	2026-12-25 20:01:12.133740801 +0100
+@@ -168,6 +168,14 @@
+   // broadcasting). The secret of this swap must never back two locks: look first, and if the first
+   // lock exists, the swap continues with the quote that lock was made for.
+   if (rec.attemptQuote) {
++    // The earlier attempt may also still be waiting in a mempool, where findOwnLock cannot see it
++    // (a wallet or relay that broadcast and then reported an error). A second lock is sent only
++    // once nothing from this account is pending: then a lock that was dropped and the new one
++    // share one nonce, and at most one of them can land. Asked first, before the search, so a lock
++    // mined in between is found by it.
++    if (await lockMayBePending(m, rec, { iceSigner, evm })) {
++      throw new Error("an earlier lock with this secret may still be pending: wait until it appears (this page finds it) or until the next block, then try again");
++    }
+     const prior = await findOwnLock(m, rec, orderOf(rec.request, rec.attemptQuote));
+     if (prior) {
+       rec.quote = rec.attemptQuote;
+@@ -205,6 +213,26 @@
+   return rec;
+ }
+ 
++/** True if a transaction from the account that makes this swap's first lock may still be pending. */
++async function lockMayBePending(m, rec, { iceSigner, evm }) {
++  if (rec.side === "buy") {
++    if (!evm) return false;
++    const address = evm.account?.address ?? evm.account;
++    const views = [...new Set([m.evmPub, evm.pub, evm.walletPub].filter(Boolean))];
++    const counts = await Promise.all(views.map(async (v) => {
++      const [pending, latest] = await Promise.all(["pending", "latest"].map((blockTag) => v.getTransactionCount({ address, blockTag })));
++      return pending > latest;
++    }));
++    return counts.some(Boolean);
++  }
++  if (!iceSigner?.address || iceSigner.manual) return false;
++  const reads = await Promise.allSettled((m.iceAll ?? [m.ice]).map((a) => a.account(iceSigner.address)));
++  const ok = reads.filter((r) => r.status === "fulfilled").map((r) => r.value);
++  // No relay answered: nothing can be known, so nothing is sent.
++  if (!ok.length) return true;
++  return ok.some((a) => a.nextNonce > a.nonce + 1n);
++}
++
+ /** The user's own lock for this hash lock, if one was already made (see takeQuote). */
+ async function findOwnLock(m, rec, o) {
+   if (rec.side === "buy") {

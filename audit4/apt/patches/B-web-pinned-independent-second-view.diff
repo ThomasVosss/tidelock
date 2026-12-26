@@ -1,0 +1,24 @@
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -193,8 +193,19 @@
+ async function evmAct() {
+   if (!evmWallet) await connect();
+   await ensureChain();
+-  // checkPub: the wallet's own node, a second view of the chain before the secret is revealed.
+-  const checkPub = createPublicClient({ chain: evmWallet.chain, transport: custom(window.ethereum) });
++  // checkPub is the INDEPENDENT second view used before the secret is revealed. It must not be the
++  // configured RPC, and must not be the wallet's provider when that provider is pointed at the
++  // configured RPC (then both "views" are one endpoint). When the network requires a second view,
++  // build it from a pinned, separate endpoint (cfg.evm.secondViewRpcUrl) that differs from
++  // cfg.evm.rpcUrl; refuse to act if none is configured.
++  let checkPub;
++  if (cfg.evm.requireSecondView) {
++    const url = cfg.evm.secondViewRpcUrl;
++    if (!url || url === cfg.evm.rpcUrl) throw new Error("This network needs an independent second Ethereum endpoint (cfg.evm.secondViewRpcUrl), different from cfg.evm.rpcUrl, before a secret is revealed.");
++    checkPub = createPublicClient({ chain: evmWallet.chain, transport: http(url, { retryCount: 2 }) });
++  } else {
++    checkPub = createPublicClient({ chain: evmWallet.chain, transport: custom(window.ethereum) });
++  }
+   return { pub: readPub, wallet: evmWallet, account: evmWallet.account, checkPub };
+ }
+ 

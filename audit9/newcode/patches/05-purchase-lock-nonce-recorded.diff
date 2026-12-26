@@ -1,0 +1,51 @@
+--- a/src/client/swap.mjs	2026-12-25 21:08:32.000000000 +0100
++++ b/src/client/swap.mjs	2026-12-25 22:09:02.086411090 +0100
+@@ -168,6 +168,17 @@
+   // broadcasting). The secret of this swap must never back two locks: look first, and if the first
+   // lock exists, the swap continues with the quote that lock was made for.
+   if (rec.attemptQuote) {
++    // A purchase lock is sent with a nonce recorded first (below). Until that nonce is used up on
++    // chain the earlier lock may still land, whatever the nodes show as pending: a wallet keeps its
++    // own queue of signed transactions, gives the next one the next nonce and re-broadcasts what a
++    // node dropped. Once it is used, the earlier lock is on chain (found below) or can never land.
++    if (rec.side === "buy" && rec.lockNonce != null && evm) {
++      const address = evm.account?.address ?? evm.account;
++      const mined = await (evm.walletPub ?? evm.pub ?? m.evmPub).getTransactionCount({ address, blockTag: "latest" });
++      if (mined <= rec.lockNonce) {
++        throw new Error("an earlier lock with this secret may still be sent by your wallet (its nonce is not used yet): wait until it appears (this page finds it), or cancel it in the wallet, then try again");
++      }
++    }
+     // The earlier attempt may also still be waiting in a mempool, where findOwnLock cannot see it
+     // (a wallet or relay that broadcast and then reported an error). A second lock is sent only
+     // once nothing from this account is pending: then a lock that was dropped and the new one
+@@ -200,11 +211,25 @@
+     rec.state = "locking";
+     await persist?.(rec); // the quote and the attempt are saved before any lock can leave
+     await ensureAllowance(evm, o.token, m.market.escrow, BigInt(o.tokenAmount));
+-    const hash = await evm.wallet.writeContract({
+-      address: m.market.escrow, abi: ESCROW_ABI, functionName: "lock", account: evm.account,
+-      args: [o.token, o.resolverEvm, BigInt(o.tokenAmount), with0x(o.hashLock), BigInt(rec.evmExpiry)],
+-      ...(isNative(o.token) ? { value: BigInt(o.tokenAmount) } : {}),
+-    });
++    // The nonce is chosen here and saved before the wallet is asked (see the retry above).
++    const address = evm.account?.address ?? evm.account;
++    rec.lockNonce = await (evm.walletPub ?? evm.pub ?? m.evmPub).getTransactionCount({ address, blockTag: "pending" });
++    await persist?.(rec);
++    let hash;
++    try {
++      hash = await evm.wallet.writeContract({
++        address: m.market.escrow, abi: ESCROW_ABI, functionName: "lock", account: evm.account, nonce: rec.lockNonce,
++        args: [o.token, o.resolverEvm, BigInt(o.tokenAmount), with0x(o.hashLock), BigInt(rec.evmExpiry)],
++        ...(isNative(o.token) ? { value: BigInt(o.tokenAmount) } : {}),
++      });
++    } catch (e) {
++      // Refused in the wallet: nothing was signed, so nothing can land later.
++      if (e?.code === 4001 || e?.name === "UserRejectedRequestError" || e?.cause?.code === 4001 || /rejected|denied/i.test(e?.shortMessage ?? e?.message ?? "")) {
++        rec.lockNonce = null;
++        await persist?.(rec);
++      }
++      throw e;
++    }
+     rec.userLockTx = hash;
+     await persist?.(rec);
+     const { lockId } = await lockIdOf(m.evmPub, hash);

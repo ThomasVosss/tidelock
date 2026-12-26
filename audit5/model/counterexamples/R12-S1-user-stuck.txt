@@ -1,0 +1,23 @@
+R12: BUY, adversarial resolver runs the user's first relay (keySigner's m.ice)
+property violated: S1-user-stuck
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 56 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: waits | adversary: locks ROOT, expiry tip+36u
+      => t=57 (9.50 h) ROOT open expiry tip+36u fin=tip-4u; tokens open expiry now+15t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: claims the ROOT (secret out)
+      => t=59 (9.83 h) ROOT open expiry tip+30u fin=tip-4u; tokens open expiry now+13t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: resends the ROOT claim
+      => t=60 (10.00 h) ROOT open expiry tip+27u fin=tip-4u; tokens open expiry now+12t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... the same 10 more tick(s) ...
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: waits | adversary: refunds its ROOT
+      => t=71 (11.83 h) ROOT refunded expiry tip-6u fin=tip-4u; tokens open expiry now+1t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: one relay says claimed: resends the claim [lie:claimed]
+      => t=72 (12.00 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now+0t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: one relay says claimed: resends the claim [lie:claimed]
+      => t=73 (12.17 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now-1t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... the same 72 more tick(s) ...
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | user: refunds the tokens
+      => t=146 (24.33 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens open expiry now-2t; pending erP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

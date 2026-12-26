@@ -1,0 +1,134 @@
+(node:14788) ExperimentalWarning: WASI is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+=== fund IceRoot accounts from the devnet bank
+  ok: funding in a block
+
+=== deploy the escrow (ETH and USDC, a test sanctions oracle) and start a board relay
+  escrow 0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0, USDC 0x5fbdb2315678afecb367f032d93f642f64180aa3, board ws://127.0.0.1:38603
+2026-12-25T22:28:33.360Z [resolver] resolver 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 / tice125h85mppfazvc8unth5vngjcarfafty5pa9pw0uc5jqckzdmsl3szc36lj on chain 31337, board key 7063af6af03f…, relays ws://127.0.0.1:38603
+  ok: the resolver derived its IceRoot address
+  ok: the resolver is in the registry
+  ok: the registry shows its indicative ETH price
+
+=== 0. screening: a sanctioned address gets no quote, and the escrow refuses its lock
+2026-12-25T22:28:35.544Z [resolver] request 00022765: the user does not hold what it would lock
+  ok: no resolver quotes a sanctioned address
+  ok: the escrow itself refuses a lock from a sanctioned address (Screened)
+
+=== 1-3. three swaps at the same time: sell for ETH, buy with USDC, sell for USDC by desktop wallet
+2026-12-25T22:28:43.403Z [resolver] sell 00005375: quoted 10000000000000000 ETH units for 100000000000000000000 ROOT units
+2026-12-25T22:28:43.403Z [resolver] sell 0001cfe4: quoted 10000000 USDC units for 40000000000000000000 ROOT units
+2026-12-25T22:28:43.403Z [resolver] buy 0001ad63: quoted 52000000 USDC units for 200000000000000000000 ROOT units
+2026-12-25T22:28:43.953Z [resolver] swap 0001cfe4: /account/locks: unavailable
+  ok: 3: quoted 10 USDC for 40 ROOT
+  ok: 1: quoted 0.01 ETH for 100 ROOT, firm and signed
+  ok: 2: quoted 52 USDC for 200 ROOT
+  ok: 3: nothing locked by the app: the user locks in its own wallet
+  ok: 1: the user locked 100 ROOT with its key
+2026-12-25T22:28:51.400Z [resolver] sell 00005375: taken, the user's lock is 6a4baa8b32
+2026-12-25T22:28:51.429Z [resolver] buy 0001ad63: taken, the user's lock is c08e54e0b2
+  ok: 2: the user locked exactly 52 USDC
+2026-12-25T22:28:51.502Z [resolver] sell 00005375: waiting: the ROOT lock is not on chain
+2026-12-25T22:28:51.504Z [resolver] buy 0001ad63: waiting: waiting for confirmations
+2026-12-25T22:28:53.055Z [resolver] buy 0001ad63: locked 200000000000000000000 ROOT units for the user, lock b7c0fb352f
+2026-12-25T22:28:55.410Z [resolver] sell 0001cfe4: taken, the user's lock is c8339cb8da
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 120 min).
+  ok: 3: the app found the wallet's lock on chain by its hash lock
+  ok: 3: it is the lock the wallet made
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 120 min).
+    [0001ad63] resolver_locked: Not claiming yet: the resolver has locked your ROOT, and IceRoot is making that lock final (usually about 10 minutes); then you can claim.
+2026-12-25T22:28:56.095Z [resolver] sell 00005375: waiting: the ROOT lock is not final yet
+2026-12-25T22:28:56.095Z [resolver] sell 0001cfe4: waiting: the ROOT lock is not final yet
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 120 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 119 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 119 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 118 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 118 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 117 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 117 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 116 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 116 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 115 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 115 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 114 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 114 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 113 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 113 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 112 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 112 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 111 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 111 min).
+    [0001cfe4] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 110 min).
+    [00005375] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 904 (about 110 min).
+2026-12-25T22:39:13.927Z [resolver] sell 00005375: locked 10000000000000000 token units for the user, lock 10de1aebf0
+2026-12-25T22:39:13.977Z [resolver] swap 0001cfe4: Nonce provided for the transaction (1) is lower than the current nonce of the account. Try increasing the nonce or find the latest nonce with `getTransactionCount`.  Request Arguments:   from:   0x70997970C51812dc3A010C7d01b50e0d17dc79C8   to:     0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0   data:   0x34e1fd000000000000000000000000005fbdb2315678afecb367f032d93f642f64180aa300000000000000000000000015d34aaf54267db7d7c367839aaf71a00a2c6a650000000000000000000000000000000000000000000000
+    [00005375] resolver_locked: Checking the resolver's lock: waiting for confirmations. If nothing happens, your ROOT comes back after block 904 (about 110 min).
+    [0001ad63] claiming: Claim sent. Waiting for IceRoot to include it.
+  ok: 2: the user sent its ROOT claim
+2026-12-25T22:39:17.062Z [resolver] sell 0001cfe4: locked 10000000 token units for the user, lock 91781c9c96
+    [0001cfe4] resolver_locked: Checking the resolver's lock: waiting for confirmations. If nothing happens, your ROOT comes back after block 904 (about 110 min).
+2026-12-25T22:39:20.116Z [resolver] buy 0001ad63: claimed the user's tokens, tx 0x30df44c2
+    [00005375] claimed: You received the tokens. The resolver now claims the ROOT with the revealed secret.
+  ok: 1: the user claimed the ETH
+  ok: 1: the user received 0.01 ETH less only its claim's gas (9931810999522677 wei)
+  ok: 2: the buyer holds the 200 ROOT (less its claim fee)
+2026-12-25T22:39:21.690Z [resolver] sell 00005375: claimed the user's ROOT, tx 8a3f427137 (1 copy)
+    [00005375] claimed: You received the tokens. The resolver now claims the ROOT with the revealed secret.
+    [0001cfe4] claimed: You received the tokens. The resolver now claims the ROOT with the revealed secret.
+  ok: 3: the user claimed the USDC
+  ok: 3: the user received exactly 10 USDC
+    [0001ad63] claimed: You claimed the ROOT. Waiting for IceRoot to make the claim final.
+2026-12-25T22:39:24.722Z [resolver] sell 0001cfe4: claimed the user's ROOT, tx f04cdec0d4 (1 copy)
+    [0001cfe4] completed: Done: you received the tokens and the resolver took the ROOT.
+  ok: 3: completed
+    [00005375] completed: Done: you received the tokens and the resolver took the ROOT.
+  ok: 1: the resolver claimed the ROOT: completed
+  ok: 1: the ROOT lock was claimed with the user's secret
+    [0001ad63] completed: Done: you received the ROOT and the resolver took the tokens.
+  ok: 2: the resolver claimed the USDC: completed
+  ok: 2: the user's 52 USDC lock was claimed by and paid to the resolver
+
+=== 4. buy with ETH where the resolver disappears after quoting: the user takes the ETH back
+2026-12-25T22:50:49.796Z [resolver] buy 00038970: quoted 1040000000000000 ETH units for 10000000000000000000 ROOT units
+  ok: 4: quoted
+  ok: 4: the ETH is locked for the resolver
+  ok: 4: the app waits, and says when the ETH comes back
+  ok: 4: after the expiry the app offers the refund
+  ok: 4: refunded
+  ok: 4: the user has its ETH back (less the refund's gas)
+
+=== 5. sell for ETH where the user never claims: the resolver takes its ETH back
+2026-12-25T22:50:55.899Z [resolver] resolver 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 / tice125h85mppfazvc8unth5vngjcarfafty5pa9pw0uc5jqckzdmsl3szc36lj on chain 31337, board key 7063af6af03f…, relays ws://127.0.0.1:38603
+2026-12-25T22:50:55.909Z [resolver] buy 00038970: taken, the user's lock is 65ccb3077a
+2026-12-25T22:50:55.923Z [resolver] buy 00038970: waiting: the user's lock is closed
+2026-12-25T22:50:59.226Z [resolver] sell 000002af: quoted 1000000000000000 ETH units for 10000000000000000000 ROOT units
+  ok: 5: quoted
+2026-12-25T22:51:07.230Z [resolver] sell 000002af: taken, the user's lock is cb85679db4
+2026-12-25T22:51:08.248Z [resolver] sell 000002af: waiting: the ROOT lock is not on chain
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 120 min).
+2026-12-25T22:51:11.268Z [resolver] sell 000002af: waiting: the ROOT lock is not final yet
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 119 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 118 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 117 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 116 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 115 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 114 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 113 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 112 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 111 min).
+    [000002af] user_locked: Waiting for the resolver to lock the tokens for you. If nothing happens, your ROOT comes back after block 1071 (about 110 min).
+2026-12-25T23:01:03.497Z [resolver] sell 000002af: locked 1000000000000000 token units for the user, lock 28e8167971
+    [000002af] ready_to_claim: The resolver locked the tokens for you and every check passed: claim them now.
+  ok: 5: the resolver locked the ETH; the user does not claim
+2026-12-25T23:01:06.546Z [resolver] sell 000002af: the user never claimed; tokens refunded
+  ok: 5: the resolver refunded its ETH
+  ok: 5: the app no longer offers a claim
+  ok: 5: the user's ROOT stays locked until its own expiry, then comes back (see 6)
+
+=== 6. an IceRoot hash lock comes back to its sender once its expiry is final
+  ok: 6: the lock's expiry is final
+  ok: 6: refunded to the sender
+
+ALL END-TO-END CHECKS PASSED
+EXIT 0

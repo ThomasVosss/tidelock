@@ -1,0 +1,18 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -475,6 +475,15 @@
+ 
+ async function iceClaim(m, rec, act, readyText) {
+   if (!act.iceSigner?.claim) return say(rec, "ready_to_claim", readyText);
++  // First reveal with an AUTOMATED signer (keySigner): the resolver's ROOT lock is attested only by
++  // the configured relays, which also receive this claim. If they collude they can invent the lock
++  // and collect the secret. Require confirmation through a channel that does NOT receive the claim
++  // (the user's own IceRoot node), wired as m.iceVerify(lockId, order) -> boolean. Fail closed.
++  if (!rec.secretOut && act.iceSigner.manual === false) {
++    if (!m.iceVerify) return say(rec, "ready_to_claim", "Not claiming automatically: no independent IceRoot node is configured to confirm the resolver's lock. Confirm the lock in your own wallet first.");
++    const confirmed = await m.iceVerify(rec.resolverLock, orderOf(rec.request, rec.quote)).catch(() => false);
++    if (!confirmed) return say(rec, "resolver_locked", "Not claiming: an independent IceRoot node does not confirm the resolver's lock. Your secret stays private.");
++  }
+   rec.claimSentAt = nowS();
+   try {
+     rec.claimTx = await act.iceSigner.claim({ lockId: rec.resolverLock, secret: rec.secret });

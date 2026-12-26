@@ -1,0 +1,14 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -507,7 +507,10 @@
+   }
+   // Done only when the ROOT lock for the user is claimed, on every relay, in a final block. A
+   // degraded read (any relay) may say "claimed": the claim is then sent again, never taken as done.
+-  if (l?.state === "claimed") {
++  // Once the user's own token lock has expired, its refund goes first whatever a relay says about the
++  // ROOT lock (the same rule as the "open" branch below).
++  const tokenExpired = mine?.state === 1 && (await evmNow(m.evmPub)) >= mine.expiry;
++  if (l?.state === "claimed" && !tokenExpired) {
+     const [agreed, all] = await Promise.all([m.iceLock(rec.resolverLock), m.iceStatus()]).catch(() => [null, null]);
+     if (agreed?.state === "claimed") {
+       rec.claimed = true;

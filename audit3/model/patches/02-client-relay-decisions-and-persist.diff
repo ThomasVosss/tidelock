@@ -1,0 +1,62 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -310,6 +310,12 @@
+     }
+     rec.iceDegraded = true;
+   }
++  if (!mine) {
++    // readLockAgreed returns null as soon as one relay answers 404: the user's own lock must still
++    // come back. Any relay that shows it is enough for the refund (the chain judges it).
++    const any = await m.iceLockAny(rec.userLock).catch(() => null);
++    if (any) [mine, tip] = [any, tip ?? (await m.iceStatusAny().catch(() => null))];
++  }
+   if (rec.resolverLock && !rec.resolverLockChecked) rec.resolverLock = null; // records from before: look again
+   if (!rec.resolverLock) {
+     rec.resolverLock = await findResolverLock(m, rec).catch(() => null);
+@@ -446,7 +452,9 @@
+       const check = userChecksResolverIceLock({ order: o, lock: l, tip, timing: m.timing });
+       if (check.ok) return iceClaim(m, rec, act, "The resolver locked the ROOT for you and every check passed: claim it now.");
+       if (!/too little time/.test(check.reason)) why = `Checking the resolver's lock: ${check.reason}`;
+-    } else if (!l.expiryFinal) {
++    } else if (!l.expiryFinal && !(mine?.state === 1 && (await evmNow(m.evmPub)) >= mine.expiry)) {
++      // (Once the token lock has expired the resolver can no longer take it: the refund below goes
++      // first, whatever a relay says about the ROOT lock.)
+       // The secret is out: send the claim again (to every relay) until it lands, whatever happens
+       // on the other chain, for as long as the chain still accepts it.
+       if (rec.claimTx && nowS() - (rec.claimSentAt ?? 0) < ICE_CLAIM_RESEND_SECONDS) {
+@@ -476,6 +484,11 @@
+ async function iceClaim(m, rec, act, readyText) {
+   if (!act.iceSigner?.claim) return say(rec, "ready_to_claim", readyText);
+   rec.claimSentAt = nowS();
++  // Saved as out before the signer submits anything (as advanceSell does): a page closed while the
++  // claim is on its way must reload a record that keeps resending it.
++  const wasOut = !!rec.secretOut;
++  rec.secretOut = true;
++  await act.persist?.(rec);
+   try {
+     rec.claimTx = await act.iceSigner.claim({ lockId: rec.resolverLock, secret: rec.secret });
+     rec.secretOut = true;
+@@ -483,14 +496,21 @@
+     rec.claimTx = null;
+     // Out unless the signer says the claim never left this device (a refusal after submission still
+     // hands it over, and a signer that does not say is assumed to have sent it).
+-    if (!e.secretNotSent) rec.secretOut = true;
++    if (e.secretNotSent) rec.secretOut = wasOut;
++    await act.persist?.(rec);
+     return say(rec, "ready_to_claim", `The claim was not sent (${e.message}). Claim again now.`);
+   }
+   return say(rec, "claiming", "Claim sent. Waiting for IceRoot to include it.");
+ }
+ 
+ async function refundStep(m, rec, mine, tip, act, otherwise) {
+-  // SELL: the user's ROOT lock comes back once its expiry height is final.
++  // SELL: the user's ROOT lock comes back once its expiry height is final. readLockAny returns the
++  // first open answer: ask every relay whether one shows the expiry final (a relay listed first
++  // that says "not yet" must not hold the refund back; the chain refuses an early refund).
++  if (mine?.state === "open" && !mine.expiryFinal) {
++    const finalSomewhere = await Promise.allSettled(m.iceAll.map((a) => a.lock(rec.userLock))).then((rs) => rs.some((r) => r.status === "fulfilled" && r.value?.state === "open" && r.value.expiryFinal));
++    if (finalSomewhere) mine = { ...mine, expiryFinal: true };
++  }
+   if (mine?.state === "open" && mine.expiryFinal) {
+     if (act.iceSigner?.refund && (!rec.refundTx || nowS() - (rec.refundSentAt ?? 0) > 120)) {
+       rec.refundTx = await act.iceSigner.refund({ lockId: rec.userLock });

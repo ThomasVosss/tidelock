@@ -1,0 +1,157 @@
+--- a/src/resolver/bot.mjs	2026-12-25 16:48:44.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 18:02:37.143121427 +0100
+@@ -732,7 +732,7 @@
+           e.refundTx = await evmRefund(evm, escrow, with0x(e.myLock));
+           save();
+           log(`sell ${o.id.slice(0, 8)}: the user never claimed; tokens refunded`);
+-        } else if (e.refundTx && l?.state === 3) {
++        } else if (l?.state === 3) {
+           // final only when deeper than the tolerated reorganization depth, like the BUY claim
+           const at = await refundBlock(evm.pub, escrow, with0x(e.myLock), BigInt(config.evm.fromBlock ?? 0));
+           if (at != null && (await confirmationsOf(evm.pub, at)) > (config.evm.minConfirmations ?? 12)) {
+@@ -931,57 +931,102 @@
+    * hash lock is not in the state becomes a swap to follow again, so the other side is claimed once
+    * the secret is public, and ours refunded at expiry. (The journal already keeps the resolver from
+    * locking twice; this keeps it from forgetting to claim.)
++   *
++   * The counterparty chooses the hash lock and can send more locks with it (a decoy of 1 unit, sent
++   * first): every open lock to us with that hash lock is followed, one swap each, so the real one is
++   * claimed whichever comes first (claiming the others only adds to what we hold). Locks are read
++   * from every relay; a read that fails leaves the pass incomplete, and the loop runs it again until
++   * one completes: one relay's 404 or an RPC error at start never drops a swap for good. Incoming
++   * ROOT locks are indexed by their hash lock once per pass, so the cost does not grow with
++   * (old sales) x (locks anyone sends us).
++   * Returns true when the pass read everything it needed.
+    */
+   async function recoverFromChain() {
+-    const known = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
++    let complete = true;
++    // Swaps recovered by an earlier pass are looked at again (each lock once, by its id): a pass that
++    // saw only the decoy must not hide the real lock from the next one.
++    const known = new Set(Object.values(mine).filter((e) => !e.recovered).map((e) => e.request?.hashLock).filter(Boolean));
+     const base = { escrow, evmChainId: config.evm.chainId };
+     const add = (h, e, what) => {
+-      const id = `recovered-${h.slice(0, 16)}`;
+-      mine[id] = { ...e, request: { ...base, ...e.request, id, hashLock: h }, commit: {}, quotedAt: nowS(), lockSeen: true, recovered: true };
+-      known.add(h);
++      const id = `recovered-${h.slice(0, 16)}-${String(e.userLock).slice(0, 8)}`;
++      if (mine[id]) return;
++      mine[id] = { ...e, request: { ...base, ...e.request, id, hashLock: h }, commit: {}, quotedAt: nowS(), lockSeen: true, recovered: true, posted: true };
+       usedHashLocks.add(h);
+-      log(`recovered ${what} the state file did not know: hash lock ${h.slice(0, 10)}`);
++      log(`recovered ${what} the state file did not know: hash lock ${h.slice(0, 10)}, lock ${String(e.userLock).slice(0, 10)}`);
+     };
+-    // purchases: ROOT locks in the journal, against the user's escrow lock for us with that hash lock
++    // Every relay is asked; null only when every relay that answered says "not found".
++    const lockAll = async (id) => {
++      const rs = await Promise.allSettled(apis.map((a) => a.lock(id)));
++      const ok = rs.filter((r) => r.status === "fulfilled" && r.value).map((r) => r.value);
++      if (!ok.length && rs.some((r) => r.status === "rejected")) complete = false;
++      return ok;
++    };
++    // purchases: ROOT locks in the journal, against every open escrow lock for us with that hash lock
+     const lines = existsSync(journalFile) ? readFileSync(journalFile, "utf8").split("\n").filter(Boolean).map((x) => x.split(" ")) : [];
+     let theirs = null;
+     for (const [h, lockId] of lines) {
+-      if (known.has(h)) continue;
+-      const full = await firstOk((a) => a.lock(lockId)).catch(() => null);
+-      if (!full || full.state === "refunded") continue;
++      if (!h || !lockId || known.has(h)) continue;
++      const reads = (await lockAll(lockId)).filter((l) => l.sender === iceKey.address && strip0x(l.hashLock) === h);
++      if (!reads.length) continue; // on no relay (never landed), or no relay answered (the pass is then incomplete)
++      if (reads.every((l) => l.state === "refunded")) {
++        if (reads.length < apis.length) complete = false; // "refunded" from some relays only: ask again
++        continue;
++      }
++      const full = reads.find((l) => l.state === "claimed") ?? reads.find((l) => l.state === "open") ?? reads[0];
+       theirs ??= await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { recipient: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
+-      const ul = theirs.find((x) => strip0x(x.args.hashLock) === h);
+-      if (!ul) continue;
+-      const u = await readEvmLock(evm.pub, escrow, ul.args.lockId);
+-      if (!u || u.state !== 1) continue; // already claimed (by us) or refunded: nothing left to do
+-      add(h, {
+-        request: { side: "buy", rootAmount: full.amount.toString(), userIce: full.recipient, userEvm: ul.args.sender, token: ul.args.token },
+-        quote: { tokenAmount: ul.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
+-        userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: true,
+-      }, "a purchase");
++      for (const ul of theirs.filter((x) => strip0x(x.args.hashLock) === h)) {
++        const u = await readEvmLock(evm.pub, escrow, ul.args.lockId);
++        if (!u || u.state !== 1) continue; // already claimed (by us) or refunded: nothing left to do
++        add(h, {
++          request: { side: "buy", rootAmount: full.amount.toString(), userIce: full.recipient, userEvm: ul.args.sender, token: ul.args.token },
++          quote: { tokenAmount: ul.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
++          userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: true,
++        }, "a purchase");
++      }
+     }
+-    // sales: our escrow locks, against the user's open ROOT lock for us with that hash lock
++    // sales: our escrow locks, against every open ROOT lock for us with that hash lock
+     const ours = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
+-    let incoming = null;
++    let byHash = null; // hash lock -> open incoming lock ids, from every relay (a lock listed without its hash lock is read)
+     for (const x of ours) {
+       const h = strip0x(x.args.hashLock);
+       if (known.has(h)) continue;
+       const l = await readEvmLock(evm.pub, escrow, x.args.lockId);
+       if (!l || l.state === 3) continue;
+-      incoming ??= await firstOk((a) => a.incomingHashLocks(iceKey.address));
+-      for (const il of incoming) {
+-        const full = await firstOk((a) => a.lock(il.lock_id)).catch(() => null);
+-        if (!full || strip0x(full.hashLock) !== h || full.state !== "open") continue;
++      if (!byHash) {
++        byHash = new Map();
++        const lists = await Promise.allSettled(apis.map((a) => a.incomingHashLocks(iceKey.address)));
++        if (lists.some((r) => r.status === "rejected")) complete = false;
++        const ids = new Map();
++        for (const r of lists) if (r.status === "fulfilled") for (const il of r.value) ids.set(il.lock_id, il.hash_lock ?? il.hashLock ?? null);
++        for (const [id, hl] of ids) {
++          let hh = hl == null ? null : strip0x(hl);
++          if (hh == null) hh = strip0x((await lockAll(id))[0]?.hashLock ?? "");
++          if (!byHash.has(hh)) byHash.set(hh, []);
++          byHash.get(hh).push(id);
++        }
++      }
++      for (const id of byHash.get(h) ?? []) {
++        const full = (await lockAll(id)).find((r) => r.state === "open" && strip0x(r.hashLock) === h && r.recipient === iceKey.address);
++        if (!full) continue;
+         add(h, {
+           request: { side: "sell", rootAmount: full.amount.toString(), userIce: full.sender, userEvm: x.args.recipient, token: x.args.token },
+           quote: { tokenAmount: x.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
+-          userLock: il.lock_id, lockTx: x.transactionHash, myLock: strip0x(x.args.lockId),
++          userLock: id, lockTx: x.transactionHash, myLock: strip0x(x.args.lockId),
+         }, "a sale");
+-        break;
+       }
+     }
+     save();
++    return complete;
+   }
++  let recoveryDone = false;
++  const recover = async () => {
++    try {
++      recoveryDone = await recoverFromChain();
++      if (!recoveryDone) log("recovering swaps from the journal and the chains: a read failed, trying again on the next pass");
++    } catch (err) {
++      log(`recovering swaps from the journal and the chains: ${err.message} (trying again on the next pass)`);
++    }
++  };
+ 
+   // ------------------------------------------------------------ the loop
+ 
+@@ -997,6 +1042,7 @@
+   async function tickInner() {
+     reloadLists();
+     await fetchLists();
++    if (!recoveryDone) await recover();
+     if (Date.now() - lastAnnounce > (config.announceEverySeconds ?? 300) * 1000) {
+       lastAnnounce = Date.now();
+       await announce().catch((err) => log(`announce: ${err.message}`));
+@@ -1073,7 +1119,7 @@
+     caps.set(m.token.toLowerCase(), cap);
+     await ensureAllowance(evm, m.token, escrow, 2n ** 255n); // once: the escrow may pull this resolver's tokens for its own locks
+   }
+-  await recoverFromChain().catch((err) => log(`recovering swaps from the journal and the chains: ${err.message}`));
++  await recover();
+   await pool.ready();
+   const since = nowS() - 120; // requests from before a restart are not answered: their users moved on
+   const closeReq = pool.subscribe([{ kinds: [KIND.REQUEST], "#t": [marketTag(market)], since }], (ev) => onRequest(ev).catch((err) => log(`request: ${err.message}`)));

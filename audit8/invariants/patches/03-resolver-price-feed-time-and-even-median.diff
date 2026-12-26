@@ -1,0 +1,42 @@
+--- a/src/resolver/bot.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 19:59:41.123237270 +0100
+@@ -359,8 +359,16 @@
+       try {
+         const j = await (await fetch(u, { signal: AbortSignal.timeout(10_000) })).json();
+         const v = BigInt(j[p.field ?? "pricePerRoot"]);
++        // A price without a usable time is not fresh: seconds, milliseconds (the usual JSON
++        // convention) or an ISO date are read as such; anything else, or a time in the future, is
++        // refused. A feed that gives no time at all is used only with allowUntimedFeed.
+         const at = j[p.timeField ?? "timestamp"];
+-        if (at != null && Date.now() / 1000 - Number(at) > (p.maxFeedAgeSeconds ?? 60)) return null;
++        if (at == null) return p.allowUntimedFeed === true && v > 0n ? v : null;
++        let t = typeof at === "number" ? at : typeof at === "string" && /^\d+(\.\d+)?$/.test(at) ? Number(at) : typeof at === "string" ? Date.parse(at) / 1000 : NaN;
++        if (!Number.isFinite(t)) return null;
++        if (t > 1e11) t /= 1000; // milliseconds
++        const age = Date.now() / 1000 - t;
++        if (age > (p.maxFeedAgeSeconds ?? 60) || age < -60) return null;
+         return v > 0n ? v : null;
+       } catch {
+         return null;
+@@ -368,14 +376,19 @@
+     }));
+     const ok = reads.filter((v) => v != null).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+     if (ok.length < (p.minSources ?? Math.min(2, urls.length))) throw new Error("price: not enough fresh sources");
+-    const ref = ok[Math.floor(ok.length / 2)];
++    // With an even number of sources there is no middle value: each side takes the middle value
++    // that is worse for a taker (the lower one for the price the resolver pays for ROOT, the higher
++    // one for the price it sells ROOT at), so one source that reads high or low cannot move a
++    // price against the resolver.
++    const lowMid = ok[Math.floor((ok.length - 1) / 2)], highMid = ok[Math.floor(ok.length / 2)];
++    const ref = (lowMid + highMid) / 2n;
+     const bps = (a, b) => ((a > b ? a - b : b - a) * 10_000n) / b;
+     if (bps(ok.at(-1), ok[0]) > BigInt(p.maxFeedDisagreementBps ?? 100)) throw new Error("price: the sources disagree");
+     const prev = lastRef.get(m.token);
+     if (prev && bps(ref, prev.v) > BigInt(p.maxFeedJumpBps ?? 300) && Date.now() - prev.at < 600_000) throw new Error("price: it jumped since the last quote");
+     lastRef.set(m.token, { v: ref, at: Date.now() });
+     const spread = BigInt(p.spreadBps);
+-    return { sell: (ref * (10_000n - spread)) / 10_000n, buy: (ref * (10_000n + spread)) / 10_000n };
++    return { sell: (lowMid * (10_000n - spread)) / 10_000n, buy: (highMid * (10_000n + spread)) / 10_000n };
+   }
+ 
+   /**

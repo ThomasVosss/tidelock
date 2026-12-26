@@ -1,0 +1,34 @@
+--- a/contracts/SwapEscrow.sol
++++ b/contracts/SwapEscrow.sol
+@@ -15,7 +15,10 @@
+ ///         oracle, not its rules. It takes no fee. Funds leave a lock only to its recipient (claim,
+ ///         with the secret, before expiry) or back to its sender (refund, at or after expiry), and
+ ///         anyone may submit either. Only the recipient (claimTo) or the sender (refundTo) may send its
+-///         own payment to another address, for a party that a token no longer pays.
++///         own payment to another address, for a party that a token no longer pays; both that party
++///         and the address are screened like the parties of a new lock. A party that a token issuer
++///         has frozen can still use them unless the oracle lists it: deployments that list a token
++///         with an issuer blocklist should decide whether that is wanted.
+ ///
+ ///         Fixed at deployment:
+ ///         - the tokens it accepts, each with the largest amount one lock may hold (a cap that keeps
+@@ -210,6 +213,10 @@
+         Lock storage l = _claimable(lockId, secret);
+         if (msg.sender != l.recipient) revert NotParty();
+         _checkPayee(to);
++        // A redirect moves funds to an address nobody has screened, for a party a token may have
++        // frozen on purpose: both are screened now (fail closed; claim() itself stays unscreened).
++        _screen(msg.sender);
++        _screen(to);
+         _pay(l.token, to, l.amount);
+         emit Claimed(lockId, secret, msg.sender);
+         emit Redirected(lockId, to);
+@@ -227,6 +234,8 @@
+         Lock storage l = _refundable(lockId);
+         if (msg.sender != l.sender) revert NotParty();
+         _checkPayee(to);
++        _screen(msg.sender);
++        _screen(to);
+         _pay(l.token, to, l.amount);
+         emit Refunded(lockId, msg.sender);
+         emit Redirected(lockId, to);

@@ -1,0 +1,81 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -479,16 +479,26 @@
+         const lock = await iceLockAny(e.userLock);
+         const tip = await statusAny(apis);
+         if (!lock) return wait(o, e, "no relay shows the user's lock");
+-        if (lock.state === "open") {
+-          if (tip.height > iceClaimDeadline(lock, timing)) log(`sell ${o.id.slice(0, 8)}: late claim, height ${tip.height} past the aim ${iceClaimDeadline(lock, timing)}`);
+-          const acc = await ice.account(iceKey.address);
+-          const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
+-          e.claimTx = signed.id;
+-          e.claimSentAt = Date.now();
+-          save();
+-          await iceSubmit(signed.bytes);
+-          log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed.id.slice(0, 10)}`);
+-        } else e.claimTx = `already ${lock.state}`;
++        if (lock.state !== "open") {
++          // No relay that answered shows it open. Give up only on what every relay shows in a final
++          // block; until then send the claim anyway (the chain refuses it if the lock is closed).
++          const agreed = await iceLock(e.userLock).catch(() => null);
++          const st = await iceStatus().catch(() => null);
++          const closedFinal = agreed && agreed.state !== "open" && Number.isSafeInteger(agreed.closedHeight) && Number.isSafeInteger(st?.finalizedHeight) && agreed.closedHeight <= st.finalizedHeight;
++          if (closedFinal) {
++            e.claimTx = `already ${agreed.state}`;
++            save();
++            return;
++          }
++        }
++        if (tip.height > iceClaimDeadline(lock, timing)) log(`sell ${o.id.slice(0, 8)}: late claim, height ${tip.height} past the aim ${iceClaimDeadline(lock, timing)}`);
++        const acc = await ice.account(iceKey.address);
++        const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
++        e.claimTx = signed.id;
++        e.claimSentAt = Date.now();
++        save();
++        await iceSubmit(signed.bytes);
++        log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed.id.slice(0, 10)}`);
+         save();
+       } else {
+         const l = await readEvmLock(evm.pub, escrow, with0x(e.myLock));
+@@ -506,6 +516,7 @@
+       // Confirmed only when every relay shows it claimed in a final block; until then, any relay
+       // that still shows it open gets the claim again.
+       if (agreed?.state === "claimed" && Number.isSafeInteger(agreed.closedHeight) && Number.isSafeInteger(tip?.finalizedHeight) && agreed.closedHeight <= tip.finalizedHeight) e.claimConfirmed = true;
++      else if (agreed?.state === "refunded" && Number.isSafeInteger(agreed.closedHeight) && Number.isSafeInteger(tip?.finalizedHeight) && agreed.closedHeight <= tip.finalizedHeight) e.claimTx = "already refunded"; // lost, on every relay's word
+       else if (seen?.state === "open" && Date.now() - (e.claimSentAt ?? 0) > 30_000) {
+         // Not in a block after a minute: the pool may have dropped it. A second claim of the same
+         // lock is harmless (the chain takes one), so sign it again with a fresh nonce.
+@@ -572,7 +583,9 @@
+       log(`buy ${o.id.slice(0, 8)}: locked ${o.rootAmount} ROOT units for the user, lock ${e.myLock.slice(0, 10)}`);
+     }
+     if (e.myLock && !e.onChain) {
+-      const onChain = await iceLock(e.myLock);
++      // Our own lock, already sent: any relay that shows it is enough to start watching it. Agreement
++      // here let one relay that answers 404 hide the user's claim until the token lock expired.
++      const onChain = await iceLockAny(e.myLock);
+       if (!onChain) {
+         if (e.myLockBytes) await iceSubmit(e.myLockBytes).catch(() => {});
+         return;
+@@ -605,8 +618,21 @@
+         save();
+         await iceSubmit(signed.bytes);
+         log(`buy ${o.id.slice(0, 8)}: the user never claimed; ROOT refunded`);
++      } else if (reads.some((x) => x.state === "open" && x.expiryFinal) && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
++        // Some relay shows the refund due even if the first open answer does not: send it (the chain
++        // judges a refund, so a relay that lies cannot make it unsafe).
++        const acc = await ice.account(iceKey.address);
++        const signed = core.htlcRefund(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.myLock });
++        e.refundTx = signed.id;
++        e.refundSentAt = Date.now();
++        save();
++        await iceSubmit(signed.bytes);
+       } else if (lock?.state === "refunded") {
+-        e.refundConfirmed = true;
++        // Ends the swap: only when every relay shows it refunded in a final block. One relay's
++        // "refunded" while the others fail must not stop the watch for the user's claim.
++        const agreed = await iceLock(e.myLock).catch(() => null);
++        const tip = await iceStatus().catch(() => null);
++        if (agreed?.state === "refunded" && Number.isSafeInteger(agreed.closedHeight) && Number.isSafeInteger(tip?.finalizedHeight) && agreed.closedHeight <= tip.finalizedHeight) e.refundConfirmed = true;
+       }
+     }
+   }

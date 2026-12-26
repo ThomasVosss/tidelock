@@ -1,0 +1,183 @@
+--- a/src/resolver/bot.mjs	2026-12-25 22:40:56.074866017 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 22:53:09.113187351 +0100
+@@ -1002,8 +1002,31 @@
+    * and the loop runs it again until one completes.
+    * Returns true when the pass read everything it needed.
+    */
++  // Locks of ours that recovery found closed for good (every leg closed a day ago or more): later
++  // passes skip them, so a pass costs what changed since, not the whole history again (the state file
++  // drops finished swaps after 30 days, and every pass used to read each of them on every relay).
++  // Append-only; losing it only costs reads.
++  const closedFile = `${stateFile}.closed`;
++  const closedForGood = new Set(existsSync(closedFile) ? readFileSync(closedFile, "utf8").split("\n").filter(Boolean) : []);
++  const closeForGood = (id) => {
++    if (closedForGood.has(id)) return;
++    closedForGood.add(id);
++    try { appendFileSync(closedFile, `${id}\n`, { mode: 0o600 }); } catch { /* only costs reads */ }
++  };
++  const DAY = 86_400;
++  // Recovery reads at a bounded pace past its first reads, newest first: public relays and RPCs
++  // limit requests per client, and a burst here must not use up what the claims and refunds of the
++  // loop need. A short pass (a fresh start, one late lock of ours) is not slowed down.
++  let paced = 0;
++  const pace = () => (++paced <= (config.recoveryBurstReads ?? 50) ? Promise.resolve() : new Promise((r) => setTimeout(r, config.recoveryReadDelayMs ?? 500)));
++
+   async function recoverFromChain() {
+     let complete = true;
++    paced = 0;
++    const tipH = (await statusAny(apis).catch(() => null))?.height ?? null;
++    const evmNowS = await evmNow(evm.pub).catch(() => null);
++    const oldClosedIce = (l) => l.state !== "open" && Number.isSafeInteger(l.closedHeight) && tipH != null && l.closedHeight + Math.ceil(DAY / timing.blockSeconds) < tipH;
++    const oldEvm = (u) => u && u.state !== 1 && evmNowS != null && Number(u.expiry) + DAY < evmNowS;
+     // Swaps recovered by an earlier pass are looked at again (each lock once, by its id): a pass that
+     // saw only the decoy must not hide the real lock from the next one.
+     const known = new Set(Object.values(mine).filter((e) => !e.recovered).map((e) => e.request?.hashLock).filter(Boolean));
+@@ -1028,12 +1051,18 @@
+     const lines = journalLines();
+     let theirs = null;
+     const theirLocks = async () => (theirs ??= await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { recipient: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) }));
+-    for (const [h, lockId, named] of lines.filter((x) => x[0] !== "sell" && x.length >= 2)) {
+-      if (!h || !lockId || known.has(h)) continue;
++    for (const [h, lockId, named] of lines.filter((x) => x[0] !== "sell" && x.length >= 2).reverse()) {
++      if (!h || !lockId || known.has(h) || closedForGood.has(lockId)) continue;
++      await pace();
++      if (!running) return false; // stopped: a pass never writes after stop()
+       const rs = await Promise.allSettled(apis.map((a) => a.lock(lockId)));
+-      if (rs.some((r) => r.status === "rejected")) complete = false;
++      const answeredAll = !rs.some((r) => r.status === "rejected");
++      if (!answeredAll) complete = false;
+       const reads = rs.filter((r) => r.status === "fulfilled" && r.value).map((r) => r.value).filter((l) => l.sender === iceKey.address && strip0x(l.hashLock) === h);
+-      if (reads.length && reads.every((l) => l.state === "refunded")) continue;
++      if (reads.length && reads.every((l) => l.state === "refunded")) {
++        if (answeredAll && reads.length === apis.length && reads.every(oldClosedIce)) closeForGood(lockId);
++        continue;
++      }
+       const full = reads.find((l) => l.state === "claimed") ?? reads.find((l) => l.state === "open") ?? null;
+       const cands = (await theirLocks()).filter((x) => (named ? strip0x(x.args.lockId) === named : strip0x(x.args.hashLock) === h));
+       const follow = (ul, what) => add(h, {
+@@ -1042,8 +1071,10 @@
+         userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: !!full,
+       }, what);
+       let followed = false;
++      const views = [];
+       for (const ul of cands) {
+         const u = await readEvmLock(evm.pub, escrow, ul.args.lockId);
++        views.push(u);
+         if (!u || u.state !== 1) continue; // already claimed (by us) or refunded: nothing left to claim
+         follow(ul, full ? "a purchase" : "a purchase whose ROOT lock is not on chain yet");
+         followed = true;
+@@ -1051,6 +1082,7 @@
+       // Nothing left to claim (the user took its own lock back, which its expiry allows only after
+       // ours), but our ROOT lock is still open: it is followed for its refund at expiry.
+       if (!followed && full?.state === "open" && cands.length) follow(cands[0], "a purchase whose ROOT lock only needs our refund");
++      else if (!followed && answeredAll && reads.length === apis.length && reads.every(oldClosedIce) && views.every(oldEvm)) closeForGood(lockId);
+     }
+     // sales: our escrow locks, against the user's ROOT lock named in the journal (escrow locks made
+     // before sales were journaled: every open ROOT lock for us with that hash lock, from the listing)
+@@ -1058,17 +1090,25 @@
+     for (const [t, h, id] of lines) if (t === "sell" && h && id) sold.set(h, [...new Set([...(sold.get(h) ?? []), id])]);
+     const ours = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
+     let byHash = null; // hash lock -> open incoming lock ids, from every relay (a lock listed without its hash lock is read)
+-    for (const x of ours) {
++    let listsComplete = true;
++    for (const x of ours.slice().reverse()) {
+       const h = strip0x(x.args.hashLock);
+-      if (known.has(h)) continue;
++      const ourId = strip0x(x.args.lockId);
++      if (known.has(h) || closedForGood.has(ourId)) continue;
++      await pace();
++      if (!running) return false;
+       const l = await readEvmLock(evm.pub, escrow, x.args.lockId);
+-      if (!l || l.state === 3) continue;
++      if (!l || l.state === 3) {
++        if (oldEvm(l)) closeForGood(ourId);
++        continue;
++      }
+       let ids = sold.get(h);
++      const fromJournal = !!ids;
+       if (!ids) {
+         if (!byHash) {
+           byHash = new Map();
+           const lists = await Promise.allSettled(apis.map((a) => a.incomingHashLocks(iceKey.address)));
+-          if (lists.some((r) => r.status === "rejected")) complete = false;
++          if (lists.some((r) => r.status === "rejected")) complete = listsComplete = false;
+           const lid = new Map();
+           for (const r of lists) if (r.status === "fulfilled") for (const il of r.value) lid.set(il.lock_id, il.hash_lock ?? il.hashLock ?? null);
+           for (const [id, hl] of lid) {
+@@ -1094,6 +1134,7 @@
+       // Our tokens still locked past their expiry and no open ROOT lock to claim (the user took it
+       // back): the user can no longer claim ours, so no secret can come from it; it is followed for
+       // its refund alone.
++      if (!followed && l.state === 2 && (fromJournal || listsComplete) && oldEvm(l)) closeForGood(ourId); // paid long ago, no ROOT lock left open
+       if (!followed && l.state === 1 && (await evmNow(evm.pub)) >= Number(l.expiry)) {
+         add(h, {
+           request: { side: "sell", rootAmount: "0", userIce: "", userEvm: x.args.recipient, token: x.args.token },
+@@ -1102,20 +1143,38 @@
+         }, "a sale whose token lock only needs our refund");
+       }
+     }
+-    save();
++    if (running) save();
+     return complete;
+   }
++  // The recovery runs beside the loop, one pass at a time, at a bounded pace (see pace): it never
++  // runs before the steps of a tick, so claims and refunds never wait for it. A pass that could not
++  // read everything (one relay down keeps it so for as long as it is down) is tried again after
++  // recoveryRetryMs; one that failed on an error, at the next tick.
+   let recoveryDone = false;
+   let watchedFrom = null; // our own escrow locks are watched from here on, once a pass is complete
+-  const recover = async () => {
+-    try {
+-      const at = await evm.pub.getBlockNumber();
+-      recoveryDone = await recoverFromChain();
+-      if (recoveryDone) watchedFrom = at;
+-      if (!recoveryDone) log("recovering swaps from the journal and the chains: a read failed, trying again on the next pass");
+-    } catch (err) {
+-      log(`recovering swaps from the journal and the chains: ${err.message} (trying again on the next pass)`);
+-    }
++  let recovering = null;
++  let retryAt = 0;
++  const recover = () => {
++    if (recoveryDone) return Promise.resolve();
++    if (recovering) return recovering;
++    if (Date.now() < retryAt) return Promise.resolve();
++    recovering = (async () => {
++      try {
++        const at = await evm.pub.getBlockNumber();
++        const done = await recoverFromChain();
++        if (done) watchedFrom = at;
++        recoveryDone = done;
++        if (!done) {
++          retryAt = Date.now() + (config.recoveryRetryMs ?? 15_000);
++          log("recovering swaps from the journal and the chains: a read failed, trying again shortly");
++        }
++      } catch (err) {
++        log(`recovering swaps from the journal and the chains: ${err.message} (trying again on the next pass)`);
++      } finally {
++        recovering = null;
++      }
++    })();
++    return recovering;
+   };
+ 
+   // An escrow lock of ours can reach the chain after the pass that would have found it (it waited in
+@@ -1149,7 +1208,7 @@
+   async function tickInner() {
+     reloadLists();
+     await fetchLists();
+-    if (!recoveryDone) await recover();
++    if (!recoveryDone) recover(); // beside the loop, never awaited here
+     else await watchOwnLocks().catch((err) => log(`watching our own locks: ${err.message}`));
+     if (Date.now() - lastAnnounce > (config.announceEverySeconds ?? 300) * 1000) {
+       lastAnnounce = Date.now();
+@@ -1240,7 +1299,9 @@
+     caps.set(m.token.toLowerCase(), cap);
+     await ensureAllowance(evm, m.token, escrow, 2n ** 255n); // once: the escrow may pull this resolver's tokens for its own locks
+   }
+-  await recover();
++  // At start the first pass is given a little time (a short history is read before the first tick),
++  // then it goes on beside the loop.
++  await Promise.race([recover(), new Promise((r) => setTimeout(r, config.startRecoveryWaitMs ?? 20_000).unref?.())]);
+   await pool.ready();
+   const since = nowS() - 120; // requests from before a restart are not answered: their users moved on
+   const closeReq = pool.subscribe([{ kinds: [KIND.REQUEST], "#t": [marketTag(market)], since }], (ev) => onRequest(ev).catch((err) => log(`request: ${err.message}`)));

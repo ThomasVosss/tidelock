@@ -1,0 +1,48 @@
+--- a/contracts/SwapEscrow.sol
++++ b/contracts/SwapEscrow.sol
+@@ -143,7 +143,8 @@
+             // The oracle must answer isSanctioned, so that a wrong address cannot silently stop every lock.
+             if (sanctions_.code.length == 0) revert NotAnOracle();
+             (bool ok, bytes memory data) = sanctions_.staticcall(abi.encodeCall(ISanctionsList.isSanctioned, (address(0))));
+-            if (!ok || data.length != 32) revert NotAnOracle();
++            // The answer must also be one _screen accepts (0: not listed), or every lock would fail.
++            if (!ok || data.length != 32 || abi.decode(data, (uint256)) != 0) revert NotAnOracle();
+         }
+         sanctions = ISanctionsList(sanctions_);
+     }
+@@ -189,8 +190,10 @@
+             if (msg.value != 0) revert UnexpectedTokenAmount();
+             uint256 before = _balance(token);
+             _safeTransferFrom(token, msg.sender, address(this), amount);
+-            // A token that delivers less than it was asked for (a fee on transfer) is refused.
+-            if (_balance(token) - before != amount) revert UnexpectedTokenAmount();
++            // A token that delivers less than it was asked for (a fee on transfer) is refused, and so
++            // is one that lowers the balance (no arithmetic panic).
++            uint256 after_ = _balance(token);
++            if (after_ < before || after_ - before != amount) revert UnexpectedTokenAmount();
+         }
+ 
+         emit Locked(lockId, msg.sender, recipient, token, amount, hashLock, expiry);
+@@ -237,7 +240,7 @@
+     function withdrawNativeCredit(address to) external nonReentrant {
+         uint256 amount = nativeCredit[msg.sender];
+         if (amount == 0) revert ZeroAmount();
+-        if (to == address(0)) revert ZeroAddress();
++        _checkPayee(to);
+         nativeCredit[msg.sender] = 0;
+         (bool ok, ) = to.call{value: amount}("");
+         if (!ok) revert TransferFailed();
+@@ -328,11 +331,11 @@
+ 
+     function _safeTransfer(address token, address to, uint256 value) private {
+         (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0xa9059cbb, to, value));
+-        if (!ok || (data.length != 0 && (data.length < 32 || !abi.decode(data, (bool))))) revert TransferFailed();
++        if (!ok || (data.length != 0 && (data.length < 32 || abi.decode(data, (uint256)) != 1))) revert TransferFailed();
+     }
+ 
+     function _safeTransferFrom(address token, address from, address to, uint256 value) private {
+         (bool ok, bytes memory data) = token.call(abi.encodeWithSelector(0x23b872dd, from, to, value));
+-        if (!ok || (data.length != 0 && (data.length < 32 || !abi.decode(data, (bool))))) revert TransferFailed();
++        if (!ok || (data.length != 0 && (data.length < 32 || abi.decode(data, (uint256)) != 1))) revert TransferFailed();
+     }
+ }

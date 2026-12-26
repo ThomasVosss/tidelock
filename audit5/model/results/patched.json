@@ -1,0 +1,511 @@
+[
+ {
+  "id": "P1",
+  "what": "R1 with patches: BUY, user runs 1 of the resolver's 2 relays",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) PATCHED r6",
+  "notes": [],
+  "states": 54012,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 477,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 19706
+  },
+  "wallMs": 477
+ },
+ {
+  "id": "P1f",
+  "what": "R1 with patches, the user's relay listed first",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) PATCHED r6",
+  "notes": [],
+  "states": 69983,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 992,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 19706
+  },
+  "wallMs": 992
+ },
+ {
+  "id": "P3",
+  "what": "R3 with patches: SELL, 1 of 2 relays, honest relays out for one tick",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "outageSec": 600,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=600s stale=0blk relays=2(adv 1, listed last) PATCHED r6",
+  "notes": [],
+  "states": 441193,
+  "subsumed": 5076,
+  "depth": 111,
+  "complete": true,
+  "ms": 9260,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 167913
+  },
+  "wallMs": 9260
+ },
+ {
+  "id": "P4",
+  "what": "R4 with patches: BUY, 1 of 2 relays, honest relays out for one tick",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "outageSec": 600,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=600s stale=0blk relays=2(adv 1, listed last) PATCHED r6",
+  "notes": [],
+  "states": 142671,
+  "subsumed": 6270,
+  "depth": 147,
+  "complete": true,
+  "ms": 1909,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 38485
+  },
+  "wallMs": 1909
+ },
+ {
+  "id": "P5",
+  "what": "R5 with patches: SELL, resolver runs 1 of the user's 2 relays",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) PATCHED r6",
+  "notes": [],
+  "states": 585682,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 7470,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 249736
+  },
+  "wallMs": 7472
+ },
+ {
+  "id": "P5f",
+  "what": "R5 with patches, the resolver's relay listed first",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) PATCHED r6",
+  "notes": [],
+  "states": 1692668,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 28826,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 888439
+  },
+  "wallMs": 28827
+ },
+ {
+  "id": "P10",
+  "what": "R10 with patches: SELL, honest relay status 15 blocks stale",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "staleBlocks": 15,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=25blk relays=2(adv 0) PATCHED r6",
+  "notes": [],
+  "states": 12154,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 72,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 1734
+  },
+  "wallMs": 74
+ },
+ {
+  "id": "P11",
+  "what": "R11 with patches: SELL, the user's relay listed first",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) PATCHED r6",
+  "notes": [],
+  "states": 411948,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 6356,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 165810
+  },
+  "wallMs": 6356
+ },
+ {
+  "id": "P12",
+  "what": "R12 with patches: BUY, the resolver runs the user's first relay",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) PATCHED r6",
+  "notes": [],
+  "states": 259146,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 6055,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 69930
+  },
+  "wallMs": 6055
+ },
+ {
+  "id": "PS3",
+  "what": "S3 with patches: SELL, restart from .bak with the lock in the pool",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "none",
+   "bakRestarts": 1,
+   "evmDelaySec": 1200,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=1200s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 bakRestarts=1",
+  "notes": [],
+  "states": 95,
+  "subsumed": 0,
+  "depth": 8,
+  "complete": true,
+  "ms": 1,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 24
+  },
+  "wallMs": 1
+ },
+ {
+  "id": "PG2",
+  "what": "G2 with patches: SELL, 3-block reorganization",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "reorgDepth": 3,
+   "reorgs": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 reorg 3 blk x1",
+  "notes": [],
+  "states": 1306930,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 5682,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 537470
+  },
+  "wallMs": 5682
+ },
+ {
+  "id": "PG4",
+  "what": "G4 with patches: BUY, 12-block reorganization",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "reorgDepth": 12,
+   "reorgs": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 reorg 12 blk x1",
+  "notes": [],
+  "states": 64626,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 354,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 13445
+  },
+  "wallMs": 354
+ },
+ {
+  "id": "PG6",
+  "what": "G6 with patches: SELL honest, 3-block reorganization",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "none",
+   "reorgDepth": 3,
+   "reorgs": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 reorg 3 blk x1",
+  "notes": [],
+  "states": 63,
+  "subsumed": 0,
+  "depth": 7,
+  "complete": true,
+  "ms": 1,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 28
+  },
+  "wallMs": 1
+ },
+ {
+  "id": "PG8",
+  "what": "G8 with patches: BUY honest, 12-block reorganization",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "none",
+   "reorgDepth": 12,
+   "reorgs": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 reorg 12 blk x1",
+  "notes": [],
+  "states": 111,
+  "subsumed": 0,
+  "depth": 8,
+  "complete": true,
+  "ms": 1,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 40
+  },
+  "wallMs": 1
+ },
+ {
+  "id": "PS1",
+  "what": "S1 with patches: SELL, a slow funding step",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "slowSteps": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 slowSteps=1",
+  "notes": [],
+  "states": 183606,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 1212,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 29208
+  },
+  "wallMs": 1214
+ },
+ {
+  "id": "PS2",
+  "what": "S2 with patches: BUY, a slow funding step",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "slowSteps": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 slowSteps=1",
+  "notes": [],
+  "states": 536285,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 3437,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 155963
+  },
+  "wallMs": 3438
+ },
+ {
+  "id": "PG10",
+  "what": "G10 with patches: BUY, 1-block reorganization drops the user's refund",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "resolver",
+   "reorgDepth": 1,
+   "reorgs": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 reorg 1 blk x1",
+  "notes": [],
+  "states": 73279,
+  "subsumed": 163,
+  "depth": 146,
+  "complete": true,
+  "ms": 716,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 25778
+  },
+  "wallMs": 720
+ },
+ {
+  "id": "PG9",
+  "what": "G9 with patches: SELL, 1-block reorganization drops the resolver's refund",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "reorgDepth": 1,
+   "reorgs": 1,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) PATCHED r6 reorg 1 blk x1",
+  "notes": [],
+  "states": 12609,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 163,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 1715
+  },
+  "wallMs": 166
+ }
+]

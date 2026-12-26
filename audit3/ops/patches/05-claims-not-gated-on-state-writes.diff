@@ -1,0 +1,45 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -136,6 +136,15 @@
+     if (existsSync(stateFile)) renameSync(stateFile, `${stateFile}.bak`);
+     renameSync(`${stateFile}.tmp`, stateFile);
+   };
++  // For steps the chain guards itself (a claim with a public secret, a refund after expiry), a
++  // state write that fails must not stop the step: it is logged and the step goes ahead.
++  const saveSoft = () => {
++    try {
++      save();
++    } catch (err) {
++      log(`ALERT state file not written (${err.code ?? err.message}); claims and refunds continue`);
++    }
++  };
+   const usedHashLocks = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
+ 
+   // ------------------------------------------------------------ prices and inventory
+@@ -475,7 +484,7 @@
+       const secret = await revealedSecret(evm.pub, escrow, with0x(e.myLock));
+       if (secret) {
+         e.secret = strip0x(secret);
+-        save();
++        saveSoft();
+         const lock = await iceLockAny(e.userLock);
+         const tip = await statusAny(apis);
+         if (!lock) return wait(o, e, "no relay shows the user's lock");
+@@ -485,7 +494,7 @@
+           const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
+           e.claimTx = signed.id;
+           e.claimSentAt = Date.now();
+-          save();
++          saveSoft();
+           await iceSubmit(signed.bytes);
+           log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed.id.slice(0, 10)}`);
+         } else e.claimTx = `already ${lock.state}`;
+@@ -590,7 +599,7 @@
+       const lock = reads.find(opens) ?? reads.find((x) => x.state === "open") ?? reads[0];
+       if (opens(lock)) {
+         e.secret = strip0x(lock.secret);
+-        save();
++        saveSoft();
+         const userLock = await readEvmLock(evm.pub, escrow, with0x(e.userLock));
+         if (userLock?.state === 1) {
+           e.claimTx = await evmClaim(evm, escrow, with0x(e.userLock), with0x(e.secret));

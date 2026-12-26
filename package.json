@@ -1,0 +1,24 @@
+{
+  "name": "tidelock",
+  "version": "0.5.1",
+  "description": "Atomic swaps between ROOT on IceRoot and ETH or USDC on Ethereum, with no operator",
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "test": "node scripts/compile.mjs && node --test test/*.test.mjs",
+    "build": "node scripts/compile.mjs && node scripts/build-web.mjs",
+    "relay": "node src/relay/server.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "hardhat": "^2.22.17",
+    "solc": "^0.8.28"
+  },
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@noble/curves": "^1.9.1",
+    "viem": "^2.58.14",
+    "ws": "^7.5.10"
+  }
+}

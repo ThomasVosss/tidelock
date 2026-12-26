@@ -1,0 +1,53 @@
+--- a/src/client/swap.mjs	2026-12-25 17:40:19.000000000 +0100
++++ b/src/client/swap.mjs	2026-12-25 18:04:11.717565653 +0100
+@@ -536,9 +536,13 @@
+     if (!rec.secretOut) {
+       if (Number.isSafeInteger(l.createdHeight)) rec.resolverLockHeight = l.createdHeight; // shown as a countdown while IceRoot finalizes it
+       const check = userChecksResolverIceLock({ order: o, lock: l, tip, timing: m.timing });
++      // Said in words, and kept for the waiting step: a lock too close to its expiry is never to be
++      // claimed, by this page or by hand.
++      rec.claimBlocked = !check.ok && /too little time/.test(check.reason);
+       if (check.ok) return iceClaim(m, rec, act, "The resolver locked the ROOT for you and every check passed: claim it now.");
+       if (/not final yet/.test(check.reason)) why = "the resolver has locked your ROOT, and IceRoot is making that lock final (usually about 10 minutes); then you can claim";
+-      else if (!/too little time/.test(check.reason)) why = `Checking the resolver's lock: ${check.reason}`;
++      else if (rec.claimBlocked) why = "too little time is left on the resolver's ROOT lock to claim it safely. Do not claim it, here or in a wallet: your tokens come back to you after your own lock expires";
++      else why = `Checking the resolver's lock: ${check.reason}`;
+     } else if (!l.expiryFinal && !(mine?.state === 1 && (await evmNow(m.evmPub)) >= mine.expiry)) {
+       // (Once the token lock has expired the resolver can no longer take it: the refund below goes
+       // first, whatever a relay says about the ROOT lock.)
+@@ -550,6 +554,15 @@
+       return iceClaim(m, rec, act, "Your ROOT claim did not land yet: claim again now (your secret is already public).");
+     }
+   }
++  // The secret is out, the resolver has taken the tokens and the ROOT can no longer be claimed (the
++  // lock is refunded, or its expiry is final): the swap failed for good. Said so, on every relay's
++  // agreed read only, instead of a wait that never ends.
++  if (rec.secretOut && mine?.state === 2 && rec.resolverLock && (l?.state === "refunded" || (l?.state === "open" && l.expiryFinal))) {
++    const agreed = await m.iceLock(rec.resolverLock).catch(() => null);
++    if (agreed && (agreed.state === "refunded" || (agreed.state === "open" && agreed.expiryFinal))) {
++      return say(rec, "failed", "Your ROOT claim did not land before the resolver's lock expired, and the resolver has taken your tokens with the revealed secret. This swap cannot complete: nothing more can be claimed or refunded.");
++    }
++  }
+   // Nothing to claim: the user's own lock comes back after its expiry.
+   if (mine?.state === 3) {
+     // final only deeper than the tolerated reorganization depth: until then the refund is watched
+--- a/web/app.mjs	2026-12-25 17:40:19.000000000 +0100
++++ b/web/app.mjs	2026-12-25 18:04:11.717824687 +0100
+@@ -313,7 +313,7 @@
+  * unfinished swap keeps two fees here (its claim or its refund, and one resend).
+  */
+ function keyDuties(fee) {
+-  const open = Object.values(swaps()).filter((r) => r.quote && r.iceMode === "key" && r.request?.userIce === testKey.key.address && !["completed", "refunded", "no_quote"].includes(r.state));
++  const open = Object.values(swaps()).filter((r) => r.quote && r.iceMode === "key" && r.request?.userIce === testKey.key.address && !["completed", "refunded", "no_quote", "failed"].includes(r.state));
+   const mustClaim = open.filter((r) => r.side === "buy" && !secretStillPrivate(r));
+   if (mustClaim.length) throw new Error("A purchase made with this key still has to claim its ROOT, and the claim fee is paid from this key: finish that swap first.");
+   return BigInt(open.length) * 2n * (fee ?? 0n);
+@@ -581,6 +581,8 @@
+ /** The waiting steps of a purchase, with the live reason and time, so a normal wait never looks stuck. */
+ function buyWait(rec, t) {
+   const secs = cfg.ice.blockSeconds ?? 8;
++  // A lock too close to its expiry, or a swap that failed: the reason, never "nothing is wrong".
++  if (rec.claimBlocked || rec.state === "failed") return el("p", {}, rec.next ?? "");
+   if (rec.state === "user_locked" || !rec.resolverLockHeight) {
+     return el("div", {},
+       el("p", {}, `The resolver locks nothing until your ${t.symbol} lock has a few confirmations on Ethereum, so a chain reorganization cannot undo it. This usually takes a minute or two. Your ${t.symbol} stay in the lock, which only you can take back if the swap does not complete.`));

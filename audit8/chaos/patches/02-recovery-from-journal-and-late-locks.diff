@@ -1,0 +1,350 @@
+diff --git a/src/resolver/bot.mjs b/src/resolver/bot.mjs
+index 62d6549..a0fb860 100644
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -325,12 +325,17 @@ async function startResolverLocked(config, env, held) {
+       log(`ALERT state file not written (${err.code ?? err.message}); claims and refunds continue`);
+     }
+   };
+-  // Append-only journal of every ROOT lock this resolver signs (hash lock, lock id), next to the state
+-  // file. It is never rewritten, so a state file restored from an older copy cannot forget a lock.
++  // Append-only journal of every lock this resolver makes, next to the state file, written before the
++  // lock is sent. It is never rewritten, so a state file restored from an older copy cannot forget a
++  // lock. Purchases: "<hash lock> <our ROOT lock id> <the user's escrow lock id>"; sales:
++  // "sell <hash lock> <the user's ROOT lock id>" (our escrow lock is found by its Locked event). The
++  // user's lock is named, so recovery needs no listing of the locks sent to us (anyone can fill that
++  // with dust) and follows the real lock, not decoys with the same hash lock.
+   const journalFile = `${stateFile}.locks`;
+-  const journaled = (hashLock) => (existsSync(journalFile) ? readFileSync(journalFile, "utf8").split("\n").filter(Boolean).map((x) => x.split(" ")).filter(([h]) => h === hashLock).map(([, id]) => id) : []);
+-  const journal = (hashLock, lockId) => {
+-    appendFileSync(journalFile, `${hashLock} ${lockId}\n`, { mode: 0o600 });
++  const journalLines = () => (existsSync(journalFile) ? readFileSync(journalFile, "utf8").split("\n").filter(Boolean).map((x) => x.split(" ")) : []);
++  const journaled = (hashLock) => journalLines().filter((x) => x[0] !== "sell" && x[0] === hashLock).map((x) => x[1]);
++  const journal = (...fields) => {
++    appendFileSync(journalFile, `${fields.join(" ")}\n`, { mode: 0o600 });
+     const fd = openSync(journalFile, "r");
+     try { fsyncSync(fd); } finally { closeSync(fd); }
+   };
+@@ -660,6 +665,7 @@ async function startResolverLocked(config, env, held) {
+       if (inPool > mined) return wait(o, e, "a transaction of ours is still in the pool: not locking now");
+       // A step that took longer than stepTimeoutMs decided on reads that are that old: decide again.
+       if (Date.now() - stepStarted.get(e.request.id) > (config.stepTimeoutMs ?? 60_000)) return wait(o, e, "this step took too long: checking again before locking");
++      journal("sell", o.hashLock, strip0x(String(e.userLock))); // append-only, synced, before the lock is sent
+       e.lockNonce = inPool;
+       e.lockTx = "pending";
+       save();
+@@ -841,7 +847,7 @@ async function startResolverLocked(config, env, held) {
+       });
+       e.myLock = signed.lockId; // the lock id is the transaction id: known before it is sent
+       e.myLockBytes = signed.bytes;
+-      journal(o.hashLock, signed.lockId); // append-only, synced: survives a rollback of the state file
++      journal(o.hashLock, signed.lockId, strip0x(String(e.userLock))); // append-only, synced: survives a rollback of the state file
+       save();
+       await iceSubmit(signed.bytes);
+       log(`buy ${o.id.slice(0, 8)}: locked ${o.rootAmount} ROOT units for the user, lock ${e.myLock.slice(0, 10)}`);
+@@ -852,8 +858,18 @@ async function startResolverLocked(config, env, held) {
+       const onChain = await iceLockAny(e.myLock);
+       if (!onChain) {
+         if (e.myLockBytes) await iceSubmit(e.myLockBytes).catch(() => {});
++        else if (e.recovered) {
++          // A journaled lock not on chain yet (still in a mempool, or never sent): watched until it
++          // lands, or until the user's lock is closed and there is nothing left to claim.
++          const ul = await readEvmLock(evm.pub, escrow, with0x(e.userLock));
++          if (ul && ul.state !== 1) {
++            e.done = true;
++            save();
++          } else wait(o, e, "our journaled ROOT lock is not on chain yet");
++        }
+         return;
+       }
++      if (e.recovered && e.request.rootAmount === "0") Object.assign(e.request, { rootAmount: onChain.amount.toString(), userIce: onChain.recipient });
+       e.onChain = true;
+       delete e.myLockBytes;
+       save();
+@@ -932,13 +948,14 @@ async function startResolverLocked(config, env, held) {
+    * the secret is public, and ours refunded at expiry. (The journal already keeps the resolver from
+    * locking twice; this keeps it from forgetting to claim.)
+    *
+-   * The counterparty chooses the hash lock and can send more locks with it (a decoy of 1 unit, sent
+-   * first): every open lock to us with that hash lock is followed, one swap each, so the real one is
+-   * claimed whichever comes first (claiming the others only adds to what we hold). Locks are read
+-   * from every relay; a read that fails leaves the pass incomplete, and the loop runs it again until
+-   * one completes: one relay's 404 or an RPC error at start never drops a swap for good. Incoming
+-   * ROOT locks are indexed by their hash lock once per pass, so the cost does not grow with
+-   * (old sales) x (locks anyone sends us).
++   * The journal names the user's lock of each swap, so the real lock is followed and decoys with the
++   * same hash lock are not (claiming a 1-unit decoy costs more than it brings), and no listing of the
++   * locks sent to us is needed (anyone can fill it with dust, and it is read only up to 5 000).
++   * Only lines written before the user's lock was journaled fall back to every open lock to us with
++   * that hash lock. A journaled ROOT lock no relay shows yet (still in a mempool) is followed until it
++   * lands; an escrow lock of ours that lands after a complete pass runs the recovery again (see
++   * watchOwnLocks). Locks are read from every relay; a read that fails leaves the pass incomplete,
++   * and the loop runs it again until one completes.
+    * Returns true when the pass read everything it needed.
+    */
+   async function recoverFromChain() {
+@@ -948,7 +965,7 @@ async function startResolverLocked(config, env, held) {
+     const known = new Set(Object.values(mine).filter((e) => !e.recovered).map((e) => e.request?.hashLock).filter(Boolean));
+     const base = { escrow, evmChainId: config.evm.chainId };
+     const add = (h, e, what) => {
+-      const id = `recovered-${h.slice(0, 16)}-${String(e.userLock).slice(0, 8)}`;
++      const id = `recovered-${h}-${strip0x(String(e.userLock))}`; // whole ids: a prefix can be ground to collide
+       if (mine[id]) return;
+       mine[id] = { ...e, request: { ...base, ...e.request, id, hashLock: h }, commit: {}, quotedAt: nowS(), lockSeen: true, recovered: true, posted: true };
+       usedHashLocks.add(h);
+@@ -961,30 +978,34 @@ async function startResolverLocked(config, env, held) {
+       if (!ok.length && rs.some((r) => r.status === "rejected")) complete = false;
+       return ok;
+     };
+-    // purchases: ROOT locks in the journal, against every open escrow lock for us with that hash lock
+-    const lines = existsSync(journalFile) ? readFileSync(journalFile, "utf8").split("\n").filter(Boolean).map((x) => x.split(" ")) : [];
++    // purchases: ROOT locks in the journal, against the user's escrow lock named on the same line
++    // (lines written before the user's lock was journaled: every open escrow lock for us with that
++    // hash lock). A ROOT lock no relay shows yet may still be in a mempool: followed until it lands.
++    const lines = journalLines();
+     let theirs = null;
+-    for (const [h, lockId] of lines) {
++    const theirLocks = async () => (theirs ??= await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { recipient: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) }));
++    for (const [h, lockId, named] of lines.filter((x) => x[0] !== "sell" && x.length >= 2)) {
+       if (!h || !lockId || known.has(h)) continue;
+-      const reads = (await lockAll(lockId)).filter((l) => l.sender === iceKey.address && strip0x(l.hashLock) === h);
+-      if (!reads.length) continue; // on no relay (never landed), or no relay answered (the pass is then incomplete)
+-      if (reads.every((l) => l.state === "refunded")) {
+-        if (reads.length < apis.length) complete = false; // "refunded" from some relays only: ask again
+-        continue;
+-      }
+-      const full = reads.find((l) => l.state === "claimed") ?? reads.find((l) => l.state === "open") ?? reads[0];
+-      theirs ??= await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { recipient: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
+-      for (const ul of theirs.filter((x) => strip0x(x.args.hashLock) === h)) {
++      const rs = await Promise.allSettled(apis.map((a) => a.lock(lockId)));
++      if (rs.some((r) => r.status === "rejected")) complete = false;
++      const reads = rs.filter((r) => r.status === "fulfilled" && r.value).map((r) => r.value).filter((l) => l.sender === iceKey.address && strip0x(l.hashLock) === h);
++      if (reads.length && reads.every((l) => l.state === "refunded")) continue;
++      const full = reads.find((l) => l.state === "claimed") ?? reads.find((l) => l.state === "open") ?? null;
++      const cands = (await theirLocks()).filter((x) => (named ? strip0x(x.args.lockId) === named : strip0x(x.args.hashLock) === h));
++      for (const ul of cands) {
+         const u = await readEvmLock(evm.pub, escrow, ul.args.lockId);
+         if (!u || u.state !== 1) continue; // already claimed (by us) or refunded: nothing left to do
+         add(h, {
+-          request: { side: "buy", rootAmount: full.amount.toString(), userIce: full.recipient, userEvm: ul.args.sender, token: ul.args.token },
++          request: { side: "buy", rootAmount: full ? full.amount.toString() : "0", userIce: full?.recipient ?? null, userEvm: ul.args.sender, token: ul.args.token },
+           quote: { tokenAmount: ul.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
+-          userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: true,
+-        }, "a purchase");
++          userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: !!full,
++        }, full ? "a purchase" : "a purchase whose ROOT lock is not on chain yet");
+       }
+     }
+-    // sales: our escrow locks, against every open ROOT lock for us with that hash lock
++    // sales: our escrow locks, against the user's ROOT lock named in the journal (escrow locks made
++    // before sales were journaled: every open ROOT lock for us with that hash lock, from the listing)
++    const sold = new Map();
++    for (const [t, h, id] of lines) if (t === "sell" && h && id) sold.set(h, [...new Set([...(sold.get(h) ?? []), id])]);
+     const ours = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address }, fromBlock: BigInt(config.evm.fromBlock ?? 0) });
+     let byHash = null; // hash lock -> open incoming lock ids, from every relay (a lock listed without its hash lock is read)
+     for (const x of ours) {
+@@ -992,20 +1013,24 @@ async function startResolverLocked(config, env, held) {
+       if (known.has(h)) continue;
+       const l = await readEvmLock(evm.pub, escrow, x.args.lockId);
+       if (!l || l.state === 3) continue;
+-      if (!byHash) {
+-        byHash = new Map();
+-        const lists = await Promise.allSettled(apis.map((a) => a.incomingHashLocks(iceKey.address)));
+-        if (lists.some((r) => r.status === "rejected")) complete = false;
+-        const ids = new Map();
+-        for (const r of lists) if (r.status === "fulfilled") for (const il of r.value) ids.set(il.lock_id, il.hash_lock ?? il.hashLock ?? null);
+-        for (const [id, hl] of ids) {
+-          let hh = hl == null ? null : strip0x(hl);
+-          if (hh == null) hh = strip0x((await lockAll(id))[0]?.hashLock ?? "");
+-          if (!byHash.has(hh)) byHash.set(hh, []);
+-          byHash.get(hh).push(id);
++      let ids = sold.get(h);
++      if (!ids) {
++        if (!byHash) {
++          byHash = new Map();
++          const lists = await Promise.allSettled(apis.map((a) => a.incomingHashLocks(iceKey.address)));
++          if (lists.some((r) => r.status === "rejected")) complete = false;
++          const lid = new Map();
++          for (const r of lists) if (r.status === "fulfilled") for (const il of r.value) lid.set(il.lock_id, il.hash_lock ?? il.hashLock ?? null);
++          for (const [id, hl] of lid) {
++            let hh = hl == null ? null : strip0x(hl);
++            if (hh == null) hh = strip0x((await lockAll(id))[0]?.hashLock ?? "");
++            if (!byHash.has(hh)) byHash.set(hh, []);
++            byHash.get(hh).push(id);
++          }
+         }
++        ids = byHash.get(h) ?? [];
+       }
+-      for (const id of byHash.get(h) ?? []) {
++      for (const id of ids) {
+         const full = (await lockAll(id)).find((r) => r.state === "open" && strip0x(r.hashLock) === h && r.recipient === iceKey.address);
+         if (!full) continue;
+         add(h, {
+@@ -1019,15 +1044,35 @@ async function startResolverLocked(config, env, held) {
+     return complete;
+   }
+   let recoveryDone = false;
++  let watchedFrom = null; // our own escrow locks are watched from here on, once a pass is complete
+   const recover = async () => {
+     try {
++      const at = await evm.pub.getBlockNumber();
+       recoveryDone = await recoverFromChain();
++      if (recoveryDone) watchedFrom = at;
+       if (!recoveryDone) log("recovering swaps from the journal and the chains: a read failed, trying again on the next pass");
+     } catch (err) {
+       log(`recovering swaps from the journal and the chains: ${err.message} (trying again on the next pass)`);
+     }
+   };
+ 
++  // An escrow lock of ours can reach the chain after the pass that would have found it (it waited in
++  // a mempool while the state was restored): our own Locked events since the last complete pass are
++  // read on every tick (one request, the last 64 blocks again for reorganizations), and a hash lock
++  // the state does not know runs the recovery again.
++  async function watchOwnLocks() {
++    if (watchedFrom == null) return;
++    const tipB = await evm.pub.getBlockNumber();
++    if (tipB <= watchedFrom) return;
++    const from = watchedFrom > 64n ? watchedFrom - 64n : 0n;
++    const evs = await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address }, fromBlock: from > BigInt(config.evm.fromBlock ?? 0) ? from : BigInt(config.evm.fromBlock ?? 0), toBlock: tipB });
++    const knownH = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
++    if (evs.some((x) => !knownH.has(strip0x(x.args.hashLock)))) {
++      log("a lock of ours that the state file does not know reached the chain: recovering again");
++      recoveryDone = false;
++    } else watchedFrom = tipB;
++  }
++
+   // ------------------------------------------------------------ the loop
+ 
+   let running = true;
+@@ -1043,6 +1088,7 @@ async function startResolverLocked(config, env, held) {
+     reloadLists();
+     await fetchLists();
+     if (!recoveryDone) await recover();
++    else await watchOwnLocks().catch((err) => log(`watching our own locks: ${err.message}`));
+     if (Date.now() - lastAnnounce > (config.announceEverySeconds ?? 300) * 1000) {
+       lastAnnounce = Date.now();
+       await announce().catch((err) => log(`announce: ${err.message}`));
+diff --git a/test/recovery.test.mjs b/test/recovery.test.mjs
+new file mode 100644
+index 0000000..e469efb
+--- /dev/null
++++ b/test/recovery.test.mjs
+@@ -0,0 +1,118 @@
++// Start-up recovery of swaps a restored state file does not know: locks that reach the chain only
++// after the recovery pass (they waited in a mempool), and sales hidden from the listing of locks sent
++// to the resolver (anyone can fill it with dust).
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { randomBytes } from "node:crypto";
++import { readFileSync, rmSync, writeFileSync } from "node:fs";
++import { setup, newSecret, iceAddress, ROOT, sleep } from "./helpers/resolver-harness.mjs";
++import { keccak256 } from "viem";
++import { readEvmLock } from "../src/evm.mjs";
++
++const strip = (h) => String(h).replace(/^0x/, "");
++const chainNow = async (env) => Number((await env.evm.pub.getBlock()).timestamp);
++async function tickUntil(env, cond, n = 30, mine = true) {
++  for (let k = 0; k < n; k++) {
++    if (await cond()) return true;
++    if (mine) await env.advance(4); // a block, and time for the relay read caches to expire
++    await env.resolver.tick();
++  }
++  return cond();
++}
++async function restartFrom(env, text) {
++  env.resolver.stop();
++  await env.advance(200); // the restart comes later than the board's replay of recent requests and takes (two minutes)
++  writeFileSync(env.config.stateFile, text);
++  rmSync(`${env.config.stateFile}.bak`, { force: true });
++  await env.restart();
++}
++
++test("sale: an escrow lock still in the mempool when the state is restored from a copy from before the swap is recovered once it lands, and the ROOT is claimed", async () => {
++  const env = await setup({ config: { stepTimeoutMs: 1500 } });
++  try {
++    await env.resolver.tick();
++    const pre = readFileSync(env.config.stateFile, "utf8");
++    const userIce = await iceAddress("8811".repeat(16));
++    env.ice.setBalance(userIce, 1000n * ROOT);
++    const { secret, hashLock } = newSecret();
++    const r = await env.request({ side: "sell", rootAmount: 100n * ROOT, userIce, userEvm: env.evm.accounts[3], hashLock });
++    const q = await env.waitQuote(r.request.id);
++    const h0 = env.ice.state.height;
++    const lockId = env.ice.addLock({ sender: userIce, recipient: env.resolverIce, amount: 100n * ROOT, hashLock, expiryHeight: h0 + 3600, createdHeight: h0 - 5 });
++    await env.take(r.boardSecret, r.request, q, lockId);
++    // our lock waits in a mempool: the RPC takes it and gives its hash, the chain does not have it yet
++    const held = [];
++    env.evm.rpc.hook = async (method, params, forward) => {
++      if (method === "eth_sendRawTransaction") {
++        held.push(params[0]);
++        return keccak256(params[0]);
++      }
++      return forward(method, params);
++    };
++    assert.ok(await tickUntil(env, () => held.length > 0, 10), "the resolver sent its escrow lock");
++    await restartFrom(env, pre);
++    await env.resolver.tick(); // the start-up recovery ran: nothing of ours on chain yet
++    env.evm.rpc.hook = null;
++    for (const raw of held) await env.evm.provider.request({ method: "eth_sendRawTransaction", params: [raw] });
++    await env.evm.mine(1); // the lock lands
++    const mine = (await env.evm.locks({ sender: env.resolverEvm })).find((x) => strip(x.hashLock) === hashLock);
++    assert.ok(mine, "the escrow lock landed");
++    await env.evm.escrow.as(3).write("claim", [mine.lockId, `0x${secret}`]); // the user claims: the secret is public
++    await tickUntil(env, () => env.ice.state.locks.get(lockId).state === "claimed");
++    assert.equal(env.ice.state.locks.get(lockId).state, "claimed", "the user's ROOT lock is claimed");
++  } finally {
++    await env.close();
++  }
++});
++
++test("purchase: a journaled ROOT lock that no relay shows at start-up (still in a mempool) is followed until it lands, and the tokens are claimed", async () => {
++  const env = await setup();
++  try {
++    await env.resolver.tick();
++    const pre = readFileSync(env.config.stateFile, "utf8");
++    const userIce = await iceAddress("9911".repeat(16));
++    const { secret, hashLock } = newSecret();
++    const r = await env.request({ side: "buy", rootAmount: 100n * ROOT, userIce, userEvm: env.evm.accounts[2], hashLock });
++    const q = await env.waitQuote(r.request.id);
++    const userLock = await env.evm.userLock(2, { recipient: env.resolverEvm, amount: BigInt(q.tokenAmount), hashLock, expiry: (await chainNow(env)) + 12 * 3600 });
++    env.ice.state.beforeSubmit = (tx) => (tx.kind === "htlc-lock" ? { excess: "held in a mempool" } : undefined);
++    await env.take(r.boardSecret, r.request, q, strip(userLock));
++    assert.ok(await tickUntil(env, () => env.ice.state.submitted.some((t) => t.kind === "htlc-lock")), "the resolver sent its ROOT lock");
++    const tx = env.ice.state.submitted.find((t) => t.kind === "htlc-lock");
++    await restartFrom(env, pre);
++    await env.resolver.tick(); // the start-up recovery ran: the ROOT lock is on no relay
++    env.ice.state.beforeSubmit = null;
++    env.ice.addLock({ id: tx.id, sender: env.resolverIce, recipient: tx.operation.recipient, amount: tx.operation.amount, hashLock: tx.operation.hashLock, expiryHeight: tx.operation.expiryHeight }); // it lands
++    env.ice.claimDirect(tx.id, secret); // the user claims the ROOT: the secret is public
++    await tickUntil(env, async () => (await readEvmLock(env.evm.pub, env.evm.escrow.address, userLock))?.state === 2);
++    assert.equal((await readEvmLock(env.evm.pub, env.evm.escrow.address, userLock)).state, 2, "the user's token lock is claimed");
++  } finally {
++    await env.close();
++  }
++});
++
++test("sale: the user's ROOT lock is recovered from the journal even when dust locks crowd it out of the listing", async () => {
++  const env = await setup();
++  try {
++    await env.resolver.tick();
++    const pre = readFileSync(env.config.stateFile, "utf8");
++    const h0 = env.ice.state.height;
++    const dust = await iceAddress("d011".repeat(16));
++    for (let k = 0; k < 150; k++) env.ice.addLock({ sender: dust, recipient: env.resolverIce, amount: 1n, hashLock: randomBytes(32).toString("hex"), expiryHeight: h0 + 100_000, createdHeight: h0 - 5 });
++    const userIce = await iceAddress("7711".repeat(16));
++    env.ice.setBalance(userIce, 1000n * ROOT);
++    const { secret, hashLock } = newSecret();
++    const r = await env.request({ side: "sell", rootAmount: 100n * ROOT, userIce, userEvm: env.evm.accounts[3], hashLock });
++    const q = await env.waitQuote(r.request.id);
++    const lockId = env.ice.addLock({ sender: userIce, recipient: env.resolverIce, amount: 100n * ROOT, hashLock, expiryHeight: h0 + 3600, createdHeight: h0 - 5 });
++    await env.take(r.boardSecret, r.request, q, lockId);
++    assert.ok(await tickUntil(env, () => env.resolver.state[r.request.id]?.myLock), "the resolver locks the tokens");
++    const myLock = env.resolver.state[r.request.id].myLock;
++    await restartFrom(env, pre);
++    await env.evm.escrow.as(3).write("claim", [`0x${myLock}`, `0x${secret}`]); // the user claims: the secret is public
++    await tickUntil(env, () => env.ice.state.locks.get(lockId).state === "claimed");
++    assert.equal(env.ice.state.locks.get(lockId).state, "claimed", "the user's ROOT lock is claimed");
++  } finally {
++    await env.close();
++  }
++});

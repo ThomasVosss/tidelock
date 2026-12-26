@@ -1,0 +1,27 @@
+L1e: BUY, both honest: IceRoot stall
+property violated: L1-stuck
+smallest violating stallSec: 39600 s (holds at 39000 s)
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: waits | resolver: funds: ROOT lock, expiry tip+54u
+      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+71t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; rP in block: ROOT lock made | user: waits | resolver: its ROOT lock is on chain
+      => t=2 (0.33 h) ROOT open expiry tip+51u fin=tip-4u; tokens open expiry now+70t; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | user: claims the ROOT (secret out)
+      => t=4 (0.67 h) ROOT open expiry tip+45u fin=tip-4u; tokens open expiry now+68t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +0u (stall) fin lazy | user: resends the ROOT claim
+      => t=5 (0.83 h) ROOT open expiry tip+45u fin=tip-4u; tokens open expiry now+67t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:65 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... the same 65 more tick(s) ...
+  ice +3u fin lazy; icP in block: ROOT claimed | user: claimed (agreed), waiting for finality | resolver: claims the tokens
+      => t=71 (11.83 h) ROOT claimed expiry tip+42u fin=tip-4u; tokens open expiry now+1t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; ecP in block: token claim reverted | user: claimed (agreed), waiting for finality | resolver: claims the tokens
+      => t=72 (12.00 h) ROOT claimed expiry tip+39u fin=tip-4u; tokens open expiry now+0t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; ecP in block: token claim reverted | user: completed (agreed) | resolver: claims the tokens
+      => t=73 (12.17 h) ROOT claimed expiry tip+36u fin=tip-4u; tokens open expiry now-1t; pending ecP:0; user{secretOut:1 term:1} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; ecP in block: token claim reverted | resolver: claims the tokens
+      => t=74 (12.33 h) ROOT claimed expiry tip+33u fin=tip-4u; tokens open expiry now-2t; pending ecP:0; user{secretOut:1 term:1} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... the same 137 more tick(s) ...
+  ice +3u fin lazy; ecP in block: token claim reverted | resolver: claims the tokens
+      => t=212 (35.33 h) ROOT claimed expiry tip-207u fin=tip-4u; tokens open expiry now-2t; pending ecP:0; user{secretOut:1 term:1} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

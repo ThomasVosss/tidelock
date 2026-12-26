@@ -1,0 +1,164 @@
+--- a/src/protocol.mjs	2026-12-25 09:33:01.000000000 +0100
++++ b/src/protocol.mjs	2026-12-25 20:07:29.564670414 +0100
+@@ -109,6 +109,19 @@
+   ].join("\n");
+ }
+ 
++/**
++ * The text the paying EVM address signs (EIP-191) on a purchase, so that a request can name as its
++ * payer only an address its author controls: proof of funds and the per-payer cap then count the
++ * author's own funds and quotes, never a stranger's. Bound to the request's board key and every term.
++ */
++export function payerMessage(r, boardPubkey) {
++  return [
++    PROTOCOL, "payer", `board:${boardPubkey}`, `side:${r.side}`, `root:${r.rootAmount}`,
++    `userIce:${r.userIce}`, `userEvm:${lc(r.userEvm)}`, `token:${lc(r.token)}`, `chain:${r.evmChainId}`,
++    `escrow:${lc(r.escrow)}`, `iceGenesis:${r.iceGenesis}`, `hash:${r.hashLock}`, `expiresAt:${r.expiresAt}`,
++  ].join("\n");
++}
++
+ const SIDES = new Set(["sell", "buy"]);
+ 
+ /** Problems with a request's terms, as a list (empty: well formed). `hrp` is the IceRoot prefix. */
+--- a/src/board/events.mjs	2026-12-24 17:13:23.000000000 +0100
++++ b/src/board/events.mjs	2026-12-25 20:07:29.564814558 +0100
+@@ -99,11 +99,11 @@
+ 
+ // ---------------------------------------------------------------- REQUEST
+ 
+-export function makeRequest(boardSecret, r, { ttlSeconds = 15 * 60, pow = REQUEST_POW_BITS } = {}) {
+-  const expiresAt = nowS() + ttlSeconds;
++export function makeRequest(boardSecret, r, { ttlSeconds = 15 * 60, pow = REQUEST_POW_BITS, expiresAt = nowS() + ttlSeconds, payerSig = null } = {}) {
+   const content = JSON.stringify({
+     v: 1, side: r.side, rootAmount: r.rootAmount, userIce: r.userIce, userEvm: r.userEvm, token: r.token, escrow: r.escrow,
+     evmChainId: r.evmChainId, iceGenesis: r.iceGenesis, hashLock: r.hashLock, expiresAt,
++    ...(payerSig ? { payerSig } : {}),
+   });
+   return signEvent(boardSecret, {
+     kind: KIND.REQUEST,
+@@ -122,6 +122,7 @@
+   if (!b) return null;
+   if (b.evmChainId !== market.evmChainId || !sameEvm(b.escrow, market.escrow) || b.iceGenesis !== market.iceGenesis) return null;
+   if (checkRequestShape(b, hrp).length) return null;
++  if (b.payerSig != null && !(typeof b.payerSig === "string" && /^0x[0-9a-fA-F]{130}$/.test(b.payerSig))) return null;
+   if (b.expiresAt < nowS()) return null;
+   return { ...b, id: e.id, pubkey: e.pubkey, at: e.created_at };
+ }
+--- a/src/client/swap.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/src/client/swap.mjs	2026-12-25 20:07:29.564975142 +0100
+@@ -8,10 +8,10 @@
+ // swap is over (the web app keeps it in this browser and offers a backup file).
+ import { sha256 } from "viem";
+ import { KIND, makeRequest, makeTake, marketTag, readAnnounce, readLocked, readQuote } from "../board/events.mjs";
+-import { newBoardKey } from "../board/nostr.mjs";
++import { boardPublicKey, newBoardKey } from "../board/nostr.mjs";
+ import { ESCROW_ABI, claimBlock, refundBlock, confirmationsOf, ensureAllowance, evmNow, isNative, lockBlock, lockIdOf, readEvmLock } from "../evm.mjs";
+ import { readLockAgreed, readLockAny, statusAgreed, statusAny, submitAll } from "../iceroot/api.mjs";
+-import { DEFAULT_TIMING, ROOT_ASSET_ID, orderOf, sameEvm, strip0x, userChecksResolverEvmLock, userChecksResolverIceLock, userIceExpiryHeight, with0x } from "../protocol.mjs";
++import { DEFAULT_TIMING, ROOT_ASSET_ID, orderOf, payerMessage, sameEvm, strip0x, userChecksResolverEvmLock, userChecksResolverIceLock, userIceExpiryHeight, with0x } from "../protocol.mjs";
+ 
+ const nowS = () => Math.floor(Date.now() / 1000);
+ const randomHex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+@@ -97,11 +97,18 @@
+  * Publishes a request and collects firm quotes for `waitMs`. Returns a new swap record with the
+  * verified quotes, best first. Nothing is locked yet: an unanswered request costs nothing.
+  */
+-export async function requestQuotes(m, { side, token, rootAmount, userIce, userEvm, waitMs = 12_000, limitTokenAmount = null }) {
++export async function requestQuotes(m, { side, token, rootAmount, userIce, userEvm, waitMs = 12_000, limitTokenAmount = null, signPayer = null }) {
+   const secret = randomHex(32);
+   const boardSecret = newBoardKey();
+   const r = { side, rootAmount: String(rootAmount), userIce, userEvm, token, escrow: m.market.escrow, evmChainId: m.market.evmChainId, iceGenesis: m.market.iceGenesis, hashLock: hashLockOf(secret) };
+-  const ev = makeRequest(boardSecret, r, m.requestPowBits != null ? { pow: m.requestPowBits } : {});
++  // A purchase names the EVM address that pays: its wallet signs that it is the author's, so nobody
++  // else can use its balance as proof of funds or use up its quotes (signPayer(text) -> signature).
++  const opts = m.requestPowBits != null ? { pow: m.requestPowBits } : {};
++  if (side === "buy" && signPayer) {
++    opts.expiresAt = Math.floor(Date.now() / 1000) + 15 * 60;
++    opts.payerSig = await signPayer(payerMessage({ ...r, expiresAt: opts.expiresAt }, boardPublicKey(boardSecret)));
++  }
++  const ev = makeRequest(boardSecret, r, opts);
+   const request = { ...r, expiresAt: JSON.parse(ev.content).expiresAt, id: ev.id, pubkey: ev.pubkey };
+   const quotes = [];
+   const problems = [];
+--- a/src/resolver/bot.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 20:07:29.565405663 +0100
+@@ -8,12 +8,12 @@
+ // or RESOLVER_ICE_PHRASE. The board key is derived from the EVM key unless RESOLVER_BOARD_KEY is set.
+ // The bot writes what it does to its state file before it does it, so a restart never locks twice.
+ import { readFileSync, existsSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync, appendFileSync } from "node:fs";
+-import { keccak256, sha256, toBytes } from "viem";
++import { keccak256, sha256, toBytes, verifyMessage } from "viem";
+ import { makeRiskChecker, parseRiskList, riskIndex } from "../risk.mjs";
+ import { ESCROW_ABI, claimBlock, refundBlock, confirmationsOf, isNative, tokenBalance, evmClaim, evmClients, evmChainNow, evmNow, evmRefund, lockBlock, lockIdOf, readEvmLock, revealedSecret, ensureAllowance } from "../evm.mjs";
+ import { IceRootApi, readLockAgreed, readLockAny, statusAgreed, statusAny, submitAll } from "../iceroot/api.mjs";
+ import { loadCore } from "../iceroot/core.mjs";
+-import { DEFAULT_TIMING, iceClaimDeadline, orderOf, quoteAmount, resolverChecksUserEvmLock, resolverChecksUserIceLock, strip0x, with0x, sameEvm } from "../protocol.mjs";
++import { DEFAULT_TIMING, iceClaimDeadline, orderOf, payerMessage, quoteAmount, resolverChecksUserEvmLock, resolverChecksUserIceLock, strip0x, with0x, sameEvm } from "../protocol.mjs";
+ import { RelayPool, boardPublicKey, powBits } from "../board/nostr.mjs";
+ import { KIND, REQUEST_POW_BITS, makeAnnounce, makeLocked, makeQuote, marketTag, readRequest, readTake } from "../board/events.mjs";
+ 
+@@ -497,6 +497,13 @@
+     quoteTimes.push(Date.now());
+     let kept = false;
+     try {
++      // A purchase must prove that its author controls the paying address it names (requirePayerSig,
++      // default on): otherwise anyone passes proof of funds with a stranger's balance and uses up
++      // that stranger's quotes. (A sale's payer is an IceRoot address; see findings, not covered.)
++      if (r.side === "buy" && (config.requirePayerSig ?? true)) {
++        const ok = typeof r.payerSig === "string" && (await verifyMessage({ address: r.userEvm, message: payerMessage(r, r.pubkey), signature: r.payerSig }).catch(() => false));
++        if (!ok) return log(`request ${r.id.slice(0, 8)}: no valid signature of the paying address ${r.userEvm}`);
++      }
+       reloadIceList();
+       if (iceListed.has(r.userIce.toLowerCase())) return log(`request ${r.id.slice(0, 8)}: ${r.userIce} refused (on this resolver's IceRoot list)`);
+       const { sell, buy } = await prices(m);
+--- a/web/app.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/web/app.mjs	2026-12-25 20:07:29.565550584 +0100
+@@ -415,7 +415,10 @@
+   if (iceMode === "key" && load("testSeedRestored", false)) throw new Error("A restored test key is never used for a new swap.");
+   $("start").disabled = true;
+   hint("Asking the resolvers for firm quotes…");
+-  const rec = await requestQuotes(m, { side, token: token.address, rootAmount: rootUnits().toString(), userIce: iceAddress(), userEvm: account, waitMs: cfg.board.quoteWaitMs ?? 12_000 });
++  // A purchase is signed by the paying wallet (one signature, no transaction): resolvers then know
++  // the request comes from the address whose funds it names.
++  const signPayer = side === "buy" ? async (message) => (await evmAct(), evmWallet.signMessage({ account, message })) : null;
++  const rec = await requestQuotes(m, { side, token: token.address, rootAmount: rootUnits().toString(), userIce: iceAddress(), userEvm: account, waitMs: cfg.board.quoteWaitMs ?? 12_000, signPayer });
+   rec.iceMode = iceMode;
+   rec.tokenInfo = { symbol: token.symbol, decimals: token.decimals };
+   $("start").disabled = false;
+--- a/scripts/e2e.mjs	2026-12-25 14:31:10.000000000 +0100
++++ b/scripts/e2e.mjs	2026-12-25 20:07:29.572162281 +0100
+@@ -133,6 +133,7 @@
+   await waitFor(() => m.resolvers().length === 1, "the resolver is in the registry", 60);
+   const ind = m.indicative("sell", NATIVE);
+   check(ind?.price === SELL_ETH, "the registry shows its indicative ETH price");
++  const payerOf = (k) => (message) => evmClients({ chainId: 31337, rpcUrl: RPC, privateKey: k }).wallet.signMessage({ message });
+   const evmOf = (k) => {
+     const c = evmClients({ chainId: 31337, rpcUrl: RPC, privateKey: k });
+     return { pub, wallet: c.wallet, account: c.account };
+@@ -141,7 +142,7 @@
+   // ------------------------------------------------------------ 0. SCREENING
+   step("0. screening: a sanctioned address gets no quote, and the escrow refuses its lock");
+   {
+-    const rec = await requestQuotes(m, { side: "buy", token: usdc, rootAmount: Root.parse("10").toString(), userIce: buyerB.address, userEvm: addr(FLAGGED), waitMs: 6000 });
++    const rec = await requestQuotes(m, { side: "buy", token: usdc, rootAmount: Root.parse("10").toString(), userIce: buyerB.address, userEvm: addr(FLAGGED), waitMs: 6000, signPayer: payerOf(FLAGGED) });
+     check(rec.state === "no_quote" && rec.quotes.length === 0, "no resolver quotes a sanctioned address");
+     let reverted = false;
+     try {
+@@ -176,7 +177,7 @@
+     const amount = Root.parse("200");
+     const signer = keySigner({ core, chain, key: buyerB, ice });
+     const user = evmOf(USER_B);
+-    const rec = await requestQuotes(m, { side: "buy", token: usdc, rootAmount: amount.toString(), userIce: buyerB.address, userEvm: addr(USER_B), waitMs: 8000 });
++    const rec = await requestQuotes(m, { side: "buy", token: usdc, rootAmount: amount.toString(), userIce: buyerB.address, userEvm: addr(USER_B), waitMs: 8000, signPayer: payerOf(USER_B) });
+     check(rec.quotes[0]?.tokenAmount === (200n * BUY_USDC).toString(), "2: quoted 52 USDC for 200 ROOT");
+     const usdcBefore = await tokenBalance(pub, usdc, addr(USER_B));
+     const rootBefore = await ice.balance(buyerB.address);
+@@ -213,7 +214,7 @@
+   step("4. buy with ETH where the resolver disappears after quoting: the user takes the ETH back");
+   {
+     const user = evmOf(USER_B);
+-    const rec = await requestQuotes(m, { side: "buy", token: NATIVE, rootAmount: Root.parse("10").toString(), userIce: buyerB.address, userEvm: addr(USER_B), waitMs: 6000 });
++    const rec = await requestQuotes(m, { side: "buy", token: NATIVE, rootAmount: Root.parse("10").toString(), userIce: buyerB.address, userEvm: addr(USER_B), waitMs: 6000, signPayer: payerOf(USER_B) });
+     check(rec.quotes.length === 1, "4: quoted");
+     resolver.stop();
+     await takeQuote(m, rec, rec.quotes[0], { evm: user });

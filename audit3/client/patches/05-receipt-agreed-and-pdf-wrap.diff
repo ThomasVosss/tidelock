@@ -1,0 +1,45 @@
+--- a/src/client/report.mjs
++++ b/src/client/report.mjs
+@@ -28,13 +28,17 @@
+   const o = orderOf(rec.request, rec.quote);
+   const evmLockId = rec.side === "sell" ? rec.resolverLock : rec.userLock;
+   const iceLockId = rec.side === "sell" ? rec.userLock : rec.resolverLock;
+-  const [evmLock, iceLock, locked, claimed, refunded] = await Promise.all([
++  let [evmLock, iceLock, locked, claimed, refunded] = await Promise.all([
+     evmLockId ? readEvmLock(m.evmPub, m.market.escrow, with0x(evmLockId)) : null,
+-    iceLockId ? m.ice.lock(iceLockId) : null,
++    // Every relay's agreed view (m.iceLock), as for any decision; one relay's answer is not a record.
++    iceLockId ? (m.iceLock ? m.iceLock(iceLockId) : m.ice.lock(iceLockId)).catch(() => null) : null,
+     evmLockId ? evmEvent(m.evmPub, m.market.escrow, "Locked", evmLockId, m.fromBlock) : null,
+     evmLockId ? evmEvent(m.evmPub, m.market.escrow, "Claimed", evmLockId, m.fromBlock) : null,
+     evmLockId ? evmEvent(m.evmPub, m.market.escrow, "Refunded", evmLockId, m.fromBlock) : null,
+   ]);
++  // The IceRoot lock must be this swap's: between the two parties, the order's amount, its hash lock.
++  const [iceFrom, iceTo] = rec.side === "sell" ? [o.userIce, o.resolverIce] : [o.resolverIce, o.userIce];
++  if (iceLock && (iceLock.sender !== iceFrom || iceLock.recipient !== iceTo || BigInt(iceLock.amount) !== BigInt(o.rootAmount) || strip0x(String(iceLock.hashLock)).toLowerCase() !== o.hashLock || !["open", "claimed", "refunded"].includes(iceLock.state))) iceLock = null;
+   const evmState = ["none", "open", "claimed", "refunded"][evmLock?.state ?? 0];
+   const outcome = evmState === "claimed" && iceLock?.state === "claimed" ? "completed" : evmState === "refunded" || iceLock?.state === "refunded" ? "refunded" : "in progress";
+   const fill = (tpl, id) => (tpl ? tpl.replace("{id}", id) : null);
+--- a/src/client/pdf.mjs
++++ b/src/client/pdf.mjs
+@@ -49,10 +49,17 @@
+       if (textWidth(cand, font, size) <= width) { line = cand; continue; }
+       if (line) lines.push(line);
+       line = "";
++      // Split a word wider than a line: one pass over its characters (linear in its length).
+       let w = word;
+-      while (textWidth(w, font, size) > width) {
+-        let n = w.length;
+-        while (n > 1 && textWidth(w.slice(0, n), font, size) > width) n--;
++      for (;;) {
++        let n = 0, acc = 0, fits = true;
++        for (const ch of w) {
++          const cw = textWidth(ch, font, size);
++          if (acc + cw > width && n > 0) { fits = false; break; }
++          acc += cw;
++          n += ch.length;
++        }
++        if (fits) break;
+         lines.push(w.slice(0, n));
+         w = w.slice(n);
+       }

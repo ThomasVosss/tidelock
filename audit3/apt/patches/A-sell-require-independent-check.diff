@@ -1,0 +1,16 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -376,7 +376,12 @@
+           /* a node without fee data: the wallet chooses */
+         }
+         if (hashLockOf(rec.secret) !== strip0x(l.hashLock)) return say(rec, "resolver_locked", "Not claiming: this secret does not open that lock. Your secret stays private.");
+-        if (act.evm.checkPub) {
++        // The resolver's lock must be confirmed through a node INDEPENDENT of the one that reported
++        // it (and that will carry the claim): a single hostile RPC must not both invent the lock and
++        // collect the revealed secret. Fail closed when there is no second view; the deployment must
++        // pin checkPub to a transport independent of cfg.evm.rpcUrl.
++        if (!act.evm.checkPub) return say(rec, "resolver_locked", "Not claiming: no independent node is configured to confirm the resolver's lock. Your secret stays private.");
++        {
+           const again = await readEvmLock(act.evm.checkPub, m.market.escrow, with0x(rec.resolverLock)).catch(() => null);
+           const k = (x) => x && [x.state, x.sender, x.recipient, x.token, x.amount, x.hashLock, x.expiry].join("|").toLowerCase();
+           if (k(again) !== k(l)) return say(rec, "resolver_locked", "Not claiming: your wallet's node sees this lock differently. Your secret stays private.");

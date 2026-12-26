@@ -1,0 +1,221 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -10,7 +10,7 @@
+ import { readFileSync, existsSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync } from "node:fs";
+ import { keccak256, sha256, toBytes } from "viem";
+ import { makeRiskChecker, parseRiskList, riskIndex } from "../risk.mjs";
+-import { ESCROW_ABI, claimBlock, confirmationsOf, isNative, tokenBalance, evmClaim, evmClients, evmChainNow, evmNow, evmRefund, lockBlock, lockIdOf, readEvmLock, revealedSecret, ensureAllowance } from "../evm.mjs";
++import { ESCROW_ABI, claimBlock, refundBlock, confirmationsOf, isNative, tokenBalance, evmClaim, evmClients, evmChainNow, evmNow, evmRefund, lockBlock, lockIdOf, readEvmLock, revealedSecret, ensureAllowance } from "../evm.mjs";
+ import { IceRootApi, readLockAgreed, readLockAny, statusAgreed, statusAny, submitAll } from "../iceroot/api.mjs";
+ import { loadCore } from "../iceroot/core.mjs";
+ import { DEFAULT_TIMING, iceClaimDeadline, orderOf, quoteAmount, resolverChecksUserEvmLock, resolverChecksUserIceLock, strip0x, with0x, sameEvm } from "../protocol.mjs";
+@@ -86,17 +86,39 @@
+     }
+     throw last;
+   };
+-  // The fee/configuration context may come from the first relay that answers (the fee is bounded by
+-  // the core's maxFee ceiling). The account NONCE must not: a single relay that reports a gapped or
+-  // reused nonce would strand every claim and refund. Read the account from every relay that answers
+-  // and use the LOWEST nextNonce, so one relay cannot inflate it into an unminable gap (a too-low
+-  // value is simply rejected by the chain and retried, never a loss).
+-  const claimContext = async () => {
+-    const ctx = await firstOk(async (a) => await a.buildContext());
+-    const accs = (await Promise.allSettled(apis.map((a) => a.account(iceKey.address)))).filter((r) => r.status === "fulfilled").map((r) => r.value);
+-    if (!accs.length) throw new Error("no IceRoot relay answered for the account");
+-    const nextNonce = accs.map((a) => a.nextNonce).reduce((x, y) => (x < y ? x : y));
+-    return { acc: { ...accs[0], nextNonce }, ctx };
++  // Claims and refunds are guarded by the chain and idempotent (one lock closes once): sign one per
++  // context that a relay answers (its own account nonce and fee schedule) and submit every one. A
++  // relay that reports a wrong nonce or fees below the floor then costs one refused copy, never the
++  // claim: the copy built from an honest relay's answer is valid. (A lowest or highest nonce over all
++  // relays lets one relay choose: IceRoot takes only nonce = current + 1.)
++  const claimContexts = async () => {
++    const rs = await Promise.allSettled(apis.map(async (a) => ({ acc: await a.account(iceKey.address), ctx: await a.buildContext() })));
++    const ok = rs.filter((r) => r.status === "fulfilled").map((r) => r.value);
++    if (!ok.length) throw new Error("no IceRoot relay answered for the account");
++    const seen = new Set();
++    return ok.filter(({ acc, ctx }) => {
++      const k = `${acc.nextNonce}|${JSON.stringify(ctx)}`;
++      return !seen.has(k) && seen.add(k);
++    });
++  };
++  /** Signs `build(nonce, ctx)` once per context; contexts whose fee is above the ceiling are skipped. */
++  const signEach = async (build) => {
++    const out = [];
++    let last;
++    for (const { acc, ctx } of await claimContexts()) {
++      try {
++        out.push(build(acc.nextNonce, ctx));
++      } catch (err) {
++        if (!/FeeTooHigh|FeeUnknown/.test(err.code ?? err.message)) throw err;
++        last = err;
++      }
++    }
++    if (!out.length) throw last ?? new Error("no claim could be signed");
++    return out;
++  };
++  const submitEach = async (signed) => {
++    const rs = await Promise.allSettled(signed.map((x) => iceSubmit(x.bytes)));
++    if (rs.every((r) => r.status === "rejected")) throw rs[0].reason;
+   };
+   const core = await loadCore();
+   if (config.ice.maxFee) core.maxFee = BigInt(config.ice.maxFee);
+@@ -550,8 +572,7 @@
+       // ceiling is met only at the claim, when it is too late to back out. The probe draft is
+       // signed and dropped, never submitted.
+       try {
+-        const { acc, ctx } = await claimContext();
+-        core.htlcClaim(chain, iceKey, acc.nextNonce, ctx, { lockId: e.userLock, secret: "00".repeat(32) });
++        await signEach((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: "00".repeat(32) }));
+       } catch (err) {
+         if (/FeeTooHigh|FeeUnknown/.test(err.code ?? err.message)) return wait(o, e, `a claim could not be signed now (${err.message}): not locking`);
+         throw err;
+@@ -567,7 +588,14 @@
+       }
+       // The lock is sent with a nonce recorded first: after a crash or an RPC error, a lock that may
+       // still be pending is recognised by its nonce and never sent twice.
+-      e.lockNonce = await evm.pub.getTransactionCount({ address: evm.account.address, blockTag: "pending" });
++      // Never while a transaction of ours is still in the pool: it may be this very lock, sent by a
++      // step that outlived stepTimeoutMs or before a restart from .bak (the prior search sees mined
++      // events only).
++      const [inPool, mined] = await Promise.all(["pending", "latest"].map((blockTag) => evm.pub.getTransactionCount({ address: evm.account.address, blockTag })));
++      if (inPool > mined) return wait(o, e, "a transaction of ours is still in the pool: not locking now");
++      // A step that took longer than stepTimeoutMs decided on reads that are that old: decide again.
++      if (Date.now() - stepStarted.get(e.request.id) > (config.stepTimeoutMs ?? 60_000)) return wait(o, e, "this step took too long: checking again before locking");
++      e.lockNonce = inPool;
+       e.lockTx = "pending";
+       save();
+       const hash = await evm.wallet.writeContract({
+@@ -626,13 +654,12 @@
+           }
+         }
+         if (tip.height > iceClaimDeadline(lock, timing)) log(`sell ${o.id.slice(0, 8)}: late claim, height ${tip.height} past the aim ${iceClaimDeadline(lock, timing)}`);
+-        const { acc, ctx } = await claimContext();
+-        const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, ctx, { lockId: e.userLock, secret: e.secret });
+-        e.claimTx = signed.id;
++        const signed = await signEach((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: e.secret }));
++        e.claimTx = signed[0].id;
+         e.claimSentAt = Date.now();
+         saveSoft();
+-        await iceSubmit(signed.bytes);
+-        log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed.id.slice(0, 10)}`);
++        await submitEach(signed);
++        log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed[0].id.slice(0, 10)} (${signed.length} cop${signed.length > 1 ? "ies" : "y"})`);
+         saveSoft();
+       } else {
+         const l = await readEvmLock(evm.pub, escrow, with0x(e.myLock));
+@@ -641,8 +668,12 @@
+           save();
+           log(`sell ${o.id.slice(0, 8)}: the user never claimed; tokens refunded`);
+         } else if (e.refundTx && l?.state === 3) {
+-          e.refundConfirmed = true; // read back from the chain, not assumed from the sent transaction
+-          save();
++          // final only when deeper than the tolerated reorganization depth, like the BUY claim
++          const at = await refundBlock(evm.pub, escrow, with0x(e.myLock), BigInt(config.evm.fromBlock ?? 0));
++          if (at != null && (await confirmationsOf(evm.pub, at)) > (config.evm.minConfirmations ?? 12)) {
++            e.refundConfirmed = true;
++            save();
++          }
+         } else if (e.refundTx && l?.state === 1) {
+           delete e.refundTx; // dropped by a reorganization: the next pass refunds again
+           save();
+@@ -660,10 +691,9 @@
+       else if (seen?.state === "open" && Date.now() - (e.claimSentAt ?? 0) > 30_000) {
+         // Not in a block after a minute: the pool may have dropped it. A second claim of the same
+         // lock is harmless (the chain takes one), so sign it again with a fresh nonce.
+-        const { acc, ctx } = await claimContext();
+-        const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, ctx, { lockId: e.userLock, secret: e.secret });
++        const signed = await signEach((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: e.secret }));
+         e.claimSentAt = Date.now();
+-        await iceSubmit(signed.bytes).catch((err) => log(`resubmit: ${err.message}`));
++        await submitEach(signed).catch((err) => log(`resubmit: ${err.message}`));
+       }
+       save();
+     }
+@@ -697,7 +727,8 @@
+       }
+       const iceTip = await iceStatus();
+       const check = resolverChecksUserEvmLock({
+-        order: o, evmLock: evmLockView, nowSeconds: await evmNow(evm.pub), confirmations: await confirmationsOf(evm.pub, block),
++        // minConfirmations is the reorganization depth tolerated: act one block deeper than that.
++        order: o, evmLock: evmLockView, nowSeconds: await evmNow(evm.pub), confirmations: (await confirmationsOf(evm.pub, block)) - 1,
+         timing, minConfirmations: config.evm.minConfirmations ?? 12, iceTip,
+       });
+       if (!check.ok) return wait(o, e, check.reason);
+@@ -715,7 +746,15 @@
+           return wait(o, e, `found an earlier ROOT lock of ours for this swap (${full.state})`);
+         }
+       }
+-      const acc = await ice.account(iceKey.address);
++      // One copy only (two copies with consecutive nonces could both land), signed with a nonce
++      // every relay that answers agrees on, and never while a transaction of ours is in the pool
++      // (after a step that outlived stepTimeoutMs, or a restart from .bak, it may be a lock).
++      const accs = (await Promise.allSettled(apis.map((a) => a.account(iceKey.address)))).filter((r) => r.status === "fulfilled").map((r) => r.value);
++      if (!accs.length) return wait(o, e, "no relay answered for our account");
++      if (new Set(accs.map((a) => String(a.nextNonce))).size > 1) return wait(o, e, "the relays disagree about our nonce: not locking");
++      const acc = accs[0];
++      if (acc.nextNonce - 1n > acc.nonce) return wait(o, e, "a transaction of ours is still in the pool: not locking now");
++      if (Date.now() - stepStarted.get(e.request.id) > (config.stepTimeoutMs ?? 60_000)) return wait(o, e, "this step took too long: checking again before locking");
+       const signed = core.htlcLock(chain, iceKey, acc.nextNonce, await ice.buildContext(), {
+         recipient: o.userIce, amount: BigInt(o.rootAmount), hashLock: o.hashLock, expiryHeight: check.iceExpiryHeight,
+       });
+@@ -754,22 +793,20 @@
+         } else e.claimTx = `already ${userLock?.state}`;
+         save();
+       } else if (lock?.state === "open" && lock.expiryFinal && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
+-        const { acc, ctx } = await claimContext();
+-        const signed = core.htlcRefund(chain, iceKey, acc.nextNonce, ctx, { lockId: e.myLock });
+-        e.refundTx = signed.id;
++        const signed = await signEach((n, ctx) => core.htlcRefund(chain, iceKey, n, ctx, { lockId: e.myLock }));
++        e.refundTx = signed[0].id;
+         e.refundSentAt = Date.now();
+         save();
+-        await iceSubmit(signed.bytes);
++        await submitEach(signed);
+         log(`buy ${o.id.slice(0, 8)}: the user never claimed; ROOT refunded`);
+       } else if (reads.some((x) => x.state === "open" && x.expiryFinal) && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
+         // Some relay shows the refund due even if the first open answer does not: send it (the chain
+         // judges a refund, so a relay that lies cannot make it unsafe).
+-        const acc = await ice.account(iceKey.address);
+-        const signed = core.htlcRefund(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.myLock });
+-        e.refundTx = signed.id;
++        const signed = await signEach((n, ctx) => core.htlcRefund(chain, iceKey, n, ctx, { lockId: e.myLock }));
++        e.refundTx = signed[0].id;
+         e.refundSentAt = Date.now();
+         save();
+-        await iceSubmit(signed.bytes);
++        await submitEach(signed);
+       } else if (lock?.state === "refunded") {
+         // Ends the swap: only when every relay shows it refunded in a final block. One relay's
+         // "refunded" while the others fail must not stop the watch for the user's claim.
+@@ -785,7 +822,7 @@
+       const ul = await readEvmLock(evm.pub, escrow, with0x(e.userLock));
+       if (ul?.state === 2) {
+         const at = await claimBlock(evm.pub, escrow, with0x(e.userLock), BigInt(config.evm.fromBlock ?? 0));
+-        if (at != null && (await confirmationsOf(evm.pub, at)) >= (config.evm.minConfirmations ?? 12)) {
++        if (at != null && (await confirmationsOf(evm.pub, at)) > (config.evm.minConfirmations ?? 12)) {
+           e.claimConfirmed = true;
+           save();
+         }
+@@ -825,10 +862,20 @@
+     const limit = config.tickConcurrency ?? 4;
+     const stepMs = config.stepTimeoutMs ?? 60_000;
+     await Promise.all(Array.from({ length: limit }, async () => {
+-      for (let e; (e = queue.shift()); ) await Promise.race([step(e), new Promise((r) => setTimeout(r, stepMs).unref?.())]);
++      for (let e; (e = queue.shift()); ) {
++        // A step that outlived stepTimeoutMs is still running: the swap waits for it, never runs twice.
++        const id = e.request.id;
++        if (stepping.has(id)) continue;
++        stepping.add(id);
++        stepStarted.set(id, Date.now());
++        const run = step(e).finally(() => stepping.delete(id));
++        await Promise.race([run, new Promise((r) => setTimeout(r, stepMs).unref?.())]);
++      }
+     }));
+     save();
+   }
++  const stepping = new Set(); // swaps whose step is running
++  const stepStarted = new Map(); // swap id -> when its current step started
+   async function step(e) {
+     {
+       if (e.done) return;

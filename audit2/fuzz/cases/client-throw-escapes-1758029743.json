@@ -1,0 +1,47 @@
+{
+ "kind": "throw-escapes",
+ "run": {
+  "seed": 1758029743,
+  "side": "buy",
+  "token": "native",
+  "nRelays": 2,
+  "faultRate": 0.15,
+  "minConf": 3,
+  "manualSell": false,
+  "manualIce": true,
+  "secret": "c02a84675d16e88f5d946a70b403a1b265db9691fdd4d99b32c5983ca5320185",
+  "reqId": "f09770fd5cd1808fba751713b43f0a634d5513db94d00720c15888537671f6df",
+  "quoteId": "81d79d7a1b80af34081195e7aed8a63d770a67068442414a641ec6702288d2cd",
+  "boardSeed": "3aa6a38ab1ec8a9d7c7f035945d377987da3fa323db5b217e60825a533e32419",
+  "resolverBoard": "4eee5431c1a0ce0c0d6a20f449598ae5f0911bd9e8ee371b18411273ddcee1cc",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 158
+    },
+    "blockRate": 1,
+    "lag": 84,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "fail",
+      "how": "net"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "none",
+    "manualIce": true,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": false
+   }
+  ]
+ }
+}

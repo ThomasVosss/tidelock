@@ -1,0 +1,20 @@
+E3b: e2e timing, SELL, adversarial resolver, user offline up to 30 min: censorship of the user's Ethereum claim
+property violated: S1-user
+smallest violating evmCensSec: 480 s (holds at 360 s)
+
+  init: user locks ROOT, expiry tip+180u, lag 2u
+      => t=0 (0.00 h) ROOT open expiry tip+180u fin=tip-2u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:4}
+  ice +3u fin lazy | user: refund step | adversary: locks tokens, expiry now+15t
+      => t=1 (0.03 h) ROOT open expiry tip+177u fin=tip-2u; tokens open expiry now+15t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:4}
+  ice +3u fin lazy | user: offline
+      => t=2 (0.07 h) ROOT open expiry tip+174u fin=tip-2u; tokens open expiry now+14t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:4}
+    ... the same 8 more tick(s) ...
+  ice +3u fin lazy | user: claims the tokens (secret out)
+      => t=11 (0.37 h) ROOT open expiry tip+147u fin=tip-2u; tokens open expiry now+5t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:4}
+  ice +3u fin lazy; ecP censored | user: claim pending
+      => t=12 (0.40 h) ROOT open expiry tip+144u fin=tip-2u; tokens open expiry now+4t; pending ecP:1; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:3}
+    ... the same 2 more tick(s) ...
+  ice +3u fin lazy; ecP censored | user: claim pending | adversary: claims the ROOT with the secret
+      => t=15 (0.50 h) ROOT claimed expiry tip+135u fin=tip-2u; tokens open expiry now+1t; pending ecP:4; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; ecP in block: token claim reverted | user: refund step | adversary: refunds its tokens
+      => t=16 (0.53 h) ROOT claimed expiry tip+132u fin=tip-2u; tokens refunded expiry now+0t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

@@ -1,0 +1,131 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -9,7 +9,7 @@
+ import { sha256 } from "viem";
+ import { KIND, makeRequest, makeTake, marketTag, readAnnounce, readLocked, readQuote } from "../board/events.mjs";
+ import { newBoardKey } from "../board/nostr.mjs";
+-import { ESCROW_ABI, claimBlock, confirmationsOf, ensureAllowance, evmNow, isNative, lockBlock, lockIdOf, readEvmLock } from "../evm.mjs";
++import { ESCROW_ABI, claimBlock, refundBlock, confirmationsOf, ensureAllowance, evmNow, isNative, lockBlock, lockIdOf, readEvmLock } from "../evm.mjs";
+ import { readLockAgreed, readLockAny, statusAgreed, statusAny, submitAll } from "../iceroot/api.mjs";
+ import { DEFAULT_TIMING, ROOT_ASSET_ID, orderOf, sameEvm, strip0x, userChecksResolverEvmLock, userChecksResolverIceLock, userIceExpiryHeight, with0x } from "../protocol.mjs";
+ 
+@@ -349,7 +349,7 @@
+     // "completed" is final (never looked at again), so the claim must be deep enough that a
+     // reorganization cannot drop it; until then the swap stays "claimed" and is watched.
+     const at = await claimBlock(m.evmPub, m.market.escrow, with0x(rec.resolverLock), BigInt(m.fromBlock ?? 0)).catch(() => null);
+-    const deep = at != null && (await confirmationsOf(m.evmPub, at)) >= minConfirmations;
++    const deep = at != null && (await confirmationsOf(m.evmPub, at)) > minConfirmations;
+     if (mine?.state === "claimed" && !rec.iceDegraded && deep) return say(rec, "completed", "Done: you received the tokens and the resolver took the ROOT.");
+     // Paid, and the resolver never took the ROOT before the user's lock expired: it comes back too.
+     if (mine?.state === "open" && mine.expiryFinal) return refundStep(m, rec, mine, tip, act, "You received the tokens.");
+@@ -389,7 +389,8 @@
+       ready = Number(l.expiry) - now > 60 ? { ok: true } : { ok: false, reason: "the token lock is about to expire" };
+     } else {
+       const block = await lockBlock(m.evmPub, m.market.escrow, with0x(rec.resolverLock), BigInt(m.fromBlock ?? 0));
+-      ready = userChecksResolverEvmLock({ order: o, evmLock: l, nowSeconds: now, confirmations: await confirmationsOf(m.evmPub, block), timing: m.timing, minConfirmations });
++      // minConfirmations is the reorganization depth tolerated: reveal one block deeper than that.
++      ready = userChecksResolverEvmLock({ order: o, evmLock: l, nowSeconds: now, confirmations: (await confirmationsOf(m.evmPub, block)) - 1, timing: m.timing, minConfirmations });
+     }
+     if (ready.ok) {
+       if (act.evm) {
+@@ -516,8 +517,12 @@
+       if (final) return say(rec, "completed", "Done: you received the ROOT and the resolver took the tokens.");
+       return say(rec, "claimed", "You claimed the ROOT. Waiting for IceRoot to make the claim final.");
+     }
+-    if (rec.secretOut && !l.expiryFinal && (!rec.claimTx || nowS() - (rec.claimSentAt ?? 0) >= ICE_CLAIM_RESEND_SECONDS)) return iceClaim(m, rec, act, "One relay says the ROOT is claimed, the others do not agree yet: claim again now (your secret is already public).");
+-    return say(rec, "claiming", "One relay says the ROOT is claimed; waiting for every relay to agree.");
++    const tokenExpired = mine?.state === 1 && (await evmNow(m.evmPub)) >= mine.expiry;
++    if (!tokenExpired) {
++      if (rec.secretOut && !l.expiryFinal && (!rec.claimTx || nowS() - (rec.claimSentAt ?? 0) >= ICE_CLAIM_RESEND_SECONDS)) return iceClaim(m, rec, act, "One relay says the ROOT is claimed, the others do not agree yet: claim again now (your secret is already public).");
++      return say(rec, "claiming", "One relay says the ROOT is claimed; waiting for every relay to agree.");
++    }
++    // the token lock has expired unclaimed: its refund (below) goes first
+   }
+   if (l?.state === "open" && tip) {
+     if (!rec.secretOut) {
+@@ -536,7 +541,12 @@
+     }
+   }
+   // Nothing to claim: the user's own lock comes back after its expiry.
+-  if (mine?.state === 3) return say(rec, "refunded", "Your tokens came back to you.");
++  if (mine?.state === 3) {
++    // final only deeper than the tolerated reorganization depth: until then the refund is watched
++    const at = await refundBlock(m.evmPub, m.market.escrow, with0x(rec.userLock), BigInt(m.fromBlock ?? 0)).catch(() => null);
++    if (at != null && (await confirmationsOf(m.evmPub, at)) > minConfirmations) return say(rec, "refunded", "Your tokens came back to you.");
++    return say(rec, "refunding", "Your tokens are coming back: waiting for the refund to be deep enough.");
++  }
+   if (mine?.state === 1 && (await evmNow(m.evmPub)) >= mine.expiry) {
+     if (act.evm && (!rec.refundTx || nowS() - (rec.refundSentAt ?? 0) > CLAIM_RESEND_SECONDS)) {
+       const hash = await act.evm.wallet.writeContract({ address: m.market.escrow, abi: ESCROW_ABI, functionName: "refund", account: act.evm.account, args: [with0x(rec.userLock)] });
+@@ -610,11 +620,30 @@
+ /** Signs and submits with a key held by the IceRoot core (the in-browser test key, or a Node key). */
+ export function keySigner({ core, chain, key, ice, iceAll = null }) {
+   const all = iceAll?.length ? iceAll : [ice];
+-  async function send(build, { checkFee = false } = {}) {
+-    let acc, signed;
++  // A claim or a refund is signed once per relay context (each relay's own nonce and fee schedule)
++  // and every copy goes to every relay: one relay that lies about the nonce or the fee then costs a
++  // refused copy, never the claim (IceRoot takes only nonce = current + 1; a lock closes once). A
++  // lock is signed once, from a nonce every answering relay agrees on.
++  async function contexts(single) {
++    const rs = await Promise.allSettled(all.map(async (a) => ({ acc: await a.account(key.address), ctx: await a.buildContext() })));
++    const ok = rs.filter((r) => r.status === "fulfilled").map((r) => r.value);
++    if (!ok.length) throw rs[0].reason;
++    if (single) {
++      if (new Set(ok.map((x) => String(x.acc.nextNonce))).size > 1) throw new Error("the IceRoot relays disagree about this account's nonce");
++      return [ok[0]];
++    }
++    const seen = new Set();
++    return ok.filter(({ acc, ctx }) => {
++      const k = `${acc.nextNonce}|${JSON.stringify(ctx)}`;
++      return !seen.has(k) && seen.add(k);
++    });
++  }
++  async function send(build, { checkFee = false, single = false } = {}) {
++    let acc, signed, copies;
+     try {
+-      acc = await ice.account(key.address);
+-      signed = build(acc.nextNonce, await ice.buildContext());
++      const cs = await contexts(single);
++      copies = cs.map((x) => ({ acc: x.acc, signed: build(x.acc.nextNonce, x.ctx) }));
++      ({ acc, signed } = copies[0]);
+     } catch (e) {
+       throw Object.assign(e, { secretNotSent: true }); // nothing was submitted
+     }
+@@ -622,9 +651,9 @@
+     if (checkFee && signed.fee != null && (acc.rootBalance ?? 0n) < BigInt(signed.fee)) {
+       throw Object.assign(new Error(`this IceRoot address needs ${signed.fee} ROOT units for the claim fee: fund it first`), { secretNotSent: true });
+     }
+-    try {
+-      await submitAll(all, signed.bytes);
+-    } catch (e) {
++    const rs = await Promise.allSettled(copies.map((x) => submitAll(all, x.signed.bytes)));
++    if (rs.every((r) => r.status === "rejected")) {
++      const e = rs[0].reason;
+       e.secretSent = true; // the bytes reached at least one relay before it refused them
+       throw e;
+     }
+@@ -633,7 +662,7 @@
+   return {
+     address: key.address,
+     manual: false,
+-    lock: async ({ recipient, amount, hashLock, expiryHeight }) => (await send((n, ctx) => core.htlcLock(chain, key, n, ctx, { recipient, amount, hashLock, expiryHeight }))).lockId,
++    lock: async ({ recipient, amount, hashLock, expiryHeight }) => (await send((n, ctx) => core.htlcLock(chain, key, n, ctx, { recipient, amount, hashLock, expiryHeight }), { single: true })).lockId,
+     claim: async ({ lockId, secret }) => (await send((n, ctx) => core.htlcClaim(chain, key, n, ctx, { lockId, secret }), { checkFee: true })).id,
+     refund: async ({ lockId }) => (await send((n, ctx) => core.htlcRefund(chain, key, n, ctx, { lockId }))).id,
+   };
+--- a/src/evm.mjs
++++ b/src/evm.mjs
+@@ -82,6 +82,12 @@
+   return logs.at(-1)?.blockNumber ?? null;
+ }
+ 
++/** The block a lock was refunded in, from its Refunded event (null while not refunded). */
++export async function refundBlock(pub, escrow, lockId, fromBlock = 0n) {
++  const logs = await pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Refunded", args: { lockId }, fromBlock });
++  return logs.at(-1)?.blockNumber ?? null;
++}
++
+ /** The secret a claim revealed, or null while the lock is not claimed. Keyed on the lock's state,
+  *  never on the secret's value: an all-zero secret is a valid preimage on an escrow that accepts it. */
+ export async function revealedSecret(pub, escrow, lockId) {

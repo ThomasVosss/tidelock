@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src *; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Tidelock · ROOT ⇄ ETH and USDC</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="frame">
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <span class="name">Tidelock</span>
+      </div>
+      <div class="top-right">
+        <span id="network" class="pill" hidden></span>
+        <button id="connect" class="ghost" type="button">Connect wallet</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Move between ROOT and Ethereum.<br><span>No bridge. No custody. No operator.</span></h1>
+        <p>One secret locks both sides of the swap. Either it completes on both chains, or each side goes back to its owner.</p>
+      </section>
+
+      <section id="swap" class="card">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-sell" aria-selected="true" type="button">Sell ROOT</button>
+          <button role="tab" id="tab-buy" aria-selected="false" type="button">Buy ROOT</button>
+        </div>
+
+        <div class="field">
+          <span id="token-label">You receive</span>
+          <div class="seg" id="tokens" role="radiogroup"></div>
+        </div>
+
+        <label class="field">
+          <span id="amount-label">You sell</span>
+          <div class="amount">
+            <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0" spellcheck="false">
+            <span class="unit">ROOT</span>
+          </div>
+        </label>
+
+        <div class="quote" id="quote" aria-live="polite">
+          <div class="row"><span id="quote-label">You receive about</span><strong id="quote-amount">—</strong></div>
+          <div class="row dim"><span>Indicative price</span><span id="quote-price">—</span></div>
+          <div class="row dim"><span>Resolvers online</span><span id="quote-resolvers">—</span></div>
+          <div class="row dim"><span>Fees</span><span>none, only network gas</span></div>
+        </div>
+
+        <div class="field">
+          <span>Your IceRoot account</span>
+          <div class="seg" id="ice-mode" role="radiogroup">
+            <button type="button" data-mode="wallet" aria-pressed="true">IceRoot wallet</button>
+            <button type="button" data-mode="key" aria-pressed="false" id="mode-key">Key in this tab (test)</button>
+          </div>
+        </div>
+        <label class="field" id="ice-wallet-field">
+          <input id="ice-address" class="mono" autocomplete="off" spellcheck="false" placeholder="tice1… or ice1…">
+        </label>
+        <div class="field" id="ice-key-field" hidden>
+          <div class="kv" id="test-key"></div>
+          <p class="hint warnline">Test networks only. The key lives in this browser: back it up, and use test ROOT only.</p>
+        </div>
+        <label class="field">
+          <span id="evm-label">ETH goes to</span>
+          <input id="evm-address" class="mono" autocomplete="off" spellcheck="false" placeholder="Connect a wallet" readonly>
+        </label>
+
+        <button id="start" class="primary" type="button" disabled>Get firm quotes</button>
+        <p class="hint" id="start-hint"></p>
+      </section>
+
+      <section id="quotes" class="card" hidden>
+        <div class="flow-head">
+          <div>
+            <div class="eyebrow">Firm quotes</div>
+            <div class="flow-title" id="quotes-title"></div>
+          </div>
+          <button id="quotes-close" class="ghost small" type="button">Back</button>
+        </div>
+        <ul class="quotes" id="quotes-list"></ul>
+        <p class="hint" id="quotes-hint"></p>
+      </section>
+
+      <section id="flow" class="card" hidden>
+        <div class="flow-head">
+          <div>
+            <div class="eyebrow" id="flow-kind"></div>
+            <div class="flow-title" id="flow-title"></div>
+          </div>
+          <button id="flow-close" class="ghost small" type="button">Back</button>
+        </div>
+        <ol class="steps" id="steps"></ol>
+        <p class="status" id="flow-next"></p>
+        <div class="actions" id="flow-tools"></div>
+      </section>
+
+      <section id="history" class="card quiet" hidden>
+        <div class="eyebrow">Your swaps on this device</div>
+        <ul id="history-list"></ul>
+      </section>
+
+      <details class="card quiet tools">
+        <summary>Documents and settings</summary>
+        <div class="tool">
+          <h3>Provenance report</h3>
+          <p class="dim">Lists where the ROOT of an IceRoot address came from (genesis allocation, validator rewards, transfers, swaps), read from the public indexer. Made on this device only, on request.</p>
+          <label class="field"><span>IceRoot address</span><input id="prov-address" class="mono" spellcheck="false" placeholder="tice1… or ice1…"></label>
+          <div class="two">
+            <label class="field"><span>From</span><input id="prov-from" type="date"></label>
+            <label class="field"><span>To</span><input id="prov-to" type="date"></label>
+          </div>
+          <button id="prov-go" class="ghost" type="button">Download the report</button>
+          <p class="hint" id="prov-hint"></p>
+        </div>
+        <div class="tool">
+          <h3>Restore from a backup</h3>
+          <p class="dim">Loads a swap backup ("Download backup") or a test key backup into this browser, for example after clearing its data or on another computer. A swap is restored only if your lock is found on chain with exactly the backup's terms; nothing already in this browser is replaced. Only load files you downloaded yourself: never a backup someone sent you.</p>
+          <label class="field"><span>Backup file (.json)</span><input id="restore-file" type="file" accept=".json,application/json"></label>
+          <p class="hint" id="restore-hint"></p>
+        </div>
+        <div class="tool">
+          <h3>Risk checks</h3>
+          <p class="dim">Before you lock, each resolver's address is checked against the escrow's sanctions oracle, a list of known mixer contracts and the US sanctions list of Ethereum addresses. With a free Etherscan key the app also checks whether the address dealt directly with a listed one; with a free Chainalysis key it asks Chainalysis' sanctions API too. Keys stay in this browser.</p>
+          <label class="field"><span>Etherscan API key (optional, free at etherscan.io)</span><input id="explorer-key" class="mono" autocomplete="off" spellcheck="false" placeholder="not set"></label>
+          <label class="field"><span>Chainalysis sanctions API key (optional, free at chainalysis.com)</span><input id="chainalysis-key" class="mono" autocomplete="off" spellcheck="false" placeholder="not set"></label>
+        </div>
+        <div class="tool">
+          <h3>Board</h3>
+          <p class="dim" id="board-status">Connecting to the relays…</p>
+        </div>
+      </details>
+    </main>
+
+    <footer class="foot">
+      <span>Open-source software that works with the IceRoot network. Nobody operates it: quotes come from independent resolvers, and every lock is between you and the chain.</span>
+      <span id="foot-net"></span>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

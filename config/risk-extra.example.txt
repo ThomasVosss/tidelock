@@ -1,0 +1,4 @@
+# One EVM address per line. Everything after # is a comment.
+# Addresses this resolver refuses, on top of the escrow's sanctions oracle and data/risk-list.json
+# (for example: addresses your own risk provider flags). The file is reloaded when it changes.
+# 0x0000000000000000000000000000000000000000  # example

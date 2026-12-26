@@ -1,0 +1,61 @@
+{
+  "name": "Mainnet \u00b7 Ethereum",
+  "ice": {
+    "name": "IceRoot",
+    "chainId": 0,
+    "hrp": "ice",
+    "genesisHash": "FILL_AT_MAINNET",
+    "network": {
+      "note": "replace with the mainnet network.json at launch"
+    },
+    "relays": [
+      "https://api.iceroot.com/api"
+    ],
+    "indexer": "https://api.iceroot.com/indexer/api",
+    "allowTestKey": false,
+    "minRelays": 2
+  },
+  "evm": {
+    "name": "Ethereum",
+    "chainId": 1,
+    "rpcUrl": "https://ethereum-rpc.publicnode.com",
+    "escrow": "0x0000000000000000000000000000000000000000",
+    "fromBlock": 0,
+    "minConfirmations": 64,
+    "tokens": [
+      {
+        "symbol": "ETH",
+        "decimals": 18,
+        "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE"
+      },
+      {
+        "symbol": "USDC",
+        "decimals": 6,
+        "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+      }
+    ],
+    "requireSecondView": true,
+    "secondViewRpcUrl": "https://eth.llamarpc.com"
+  },
+  "board": {
+    "relays": [
+      "wss://relay.damus.io",
+      "wss://nos.lol",
+      "wss://relay.primal.net"
+    ],
+    "quoteWaitMs": 12000
+  },
+  "risk": {
+    "explorerUrl": "https://api.etherscan.io/v2/api",
+    "listUrls": [
+      "https://raw.githubusercontent.com/0xB10C/ofac-sanctioned-digital-currency-addresses/lists/sanctioned_addresses_ETH.txt"
+    ]
+  },
+  "links": {
+    "evmTx": "https://etherscan.io/tx/{id}"
+  },
+  "resolvers": {
+    "trusted": [],
+    "allowUnlisted": true
+  }
+}

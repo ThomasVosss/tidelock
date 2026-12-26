@@ -1,0 +1,21 @@
+S1: SELL, adversarial user: one funding step slower than stepTimeoutMs
+property violated: S1-resolver
+
+  init: adversary locks ROOT, expiry tip+95u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +2u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): token lock, expiry now+18t
+      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | resolver: lock expires too soon: not funded
+      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:3 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 12 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | resolver: the hung funding step resumes and sends
+      => t=16 (2.67 h) ROOT open expiry tip+49u fin=tip-4u; tokens pending expiry now+4t; pending eP:0; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; eP in block: token lock made
+      => t=17 (2.83 h) ROOT open expiry tip+46u fin=tip-4u; tokens open expiry now+3t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | adversary: claims the tokens
+      => t=19 (3.17 h) ROOT open expiry tip+40u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 14 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | adversary: refunds its ROOT
+      => t=34 (5.67 h) ROOT refunded expiry tip-5u fin=tip-4u; tokens claimed expiry now-2t; user{secretOut:0 term:0} resolver{done:3 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

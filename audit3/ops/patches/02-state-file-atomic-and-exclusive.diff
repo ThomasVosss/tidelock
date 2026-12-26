@@ -1,0 +1,72 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -7,7 +7,7 @@
+ // Secrets come from the environment only: RESOLVER_EVM_KEY (0x...), and RESOLVER_ICE_SEED (64 hex)
+ // or RESOLVER_ICE_PHRASE. The board key is derived from the EVM key unless RESOLVER_BOARD_KEY is set.
+ // The bot writes what it does to its state file before it does it, so a restart never locks twice.
+-import { readFileSync, existsSync, writeFileSync, renameSync, statSync } from "node:fs";
++import { readFileSync, existsSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync } from "node:fs";
+ import { keccak256, sha256, toBytes } from "viem";
+ import { makeRiskChecker, parseRiskList, riskIndex } from "../risk.mjs";
+ import { ESCROW_ABI, confirmationsOf, isNative, tokenBalance, evmClaim, evmClients, evmChainNow, evmNow, evmRefund, lockBlock, lockIdOf, readEvmLock, revealedSecret, ensureAllowance } from "../evm.mjs";
+@@ -113,6 +113,22 @@
+   // ------------------------------------------------------------ local state (written before acting)
+ 
+   const stateFile = config.stateFile;
++  // One process per state file: two processes on one file erase each other's swaps.
++  const lockFile = `${stateFile}.lock`;
++  let lockFd;
++  try {
++    lockFd = openSync(lockFile, "wx", 0o600);
++    writeSync(lockFd, `${process.pid}\n`);
++  } catch {
++    throw new Error(`${lockFile} exists: another resolver may be running on this state file (remove it only if none is)`);
++  }
++  // A missing state file is an empty state only on the very first run. If a copy or a
++  // half-finished write is there, or the run is not marked as the first, refuse to start.
++  if (!existsSync(stateFile) && (existsSync(`${stateFile}.bak`) || existsSync(`${stateFile}.tmp`) || !env.RESOLVER_FIRST_RUN)) {
++    closeSync(lockFd);
++    unlinkSync(lockFile);
++    throw new Error(`${stateFile} is missing: restore it from ${stateFile}.bak / .tmp, or set RESOLVER_FIRST_RUN=1 for a new resolver`);
++  }
+   // The state file is replaced atomically, and the previous copy kept as .bak. A file that does not
+   // parse falls back to the copy; if neither parses the resolver refuses to start rather than forget
+   // what it locked. (Before each lock the chains are searched too, so even an old copy never makes
+@@ -132,9 +148,21 @@
+   const save = () => {
+     const old = nowS() - 30 * 24 * 3600;
+     for (const [id, e] of Object.entries(mine)) if (e.done && (e.quotedAt ?? 0) < old) delete mine[id]; // finished a month ago
+-    writeFileSync(`${stateFile}.tmp`, JSON.stringify(mine, null, 1), { mode: 0o600 });
+-    if (existsSync(stateFile)) renameSync(stateFile, `${stateFile}.bak`);
+-    renameSync(`${stateFile}.tmp`, stateFile);
++    const tmp = `${stateFile}.tmp`;
++    const fd = openSync(tmp, "w", 0o600);
++    try {
++      writeSync(fd, JSON.stringify(mine));
++      fsyncSync(fd);
++    } finally {
++      closeSync(fd);
++    }
++    // Keep the previous copy as .bak by a hard link, then replace the file in one rename: there is
++    // no moment at which stateFile does not exist.
++    if (existsSync(stateFile)) {
++      if (existsSync(`${stateFile}.bak`)) unlinkSync(`${stateFile}.bak`);
++      linkSync(stateFile, `${stateFile}.bak`);
++    }
++    renameSync(tmp, stateFile);
+   };
+   const usedHashLocks = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
+ 
+@@ -693,6 +721,12 @@
+       closeTake();
+       pool.close();
+       core.close();
++      try {
++        closeSync(lockFd);
++        unlinkSync(lockFile);
++      } catch {
++        /* already gone */
++      }
+     },
+     iceAddress: iceKey.address, evmAddress: evm.account.address, boardKey, tick, state: mine,
+   };

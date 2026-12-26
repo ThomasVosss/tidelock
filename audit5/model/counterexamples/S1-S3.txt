@@ -1,0 +1,16 @@
+S1: SELL, adversarial user: one funding step slower than stepTimeoutMs
+property violated: S3
+
+  init: adversary locks ROOT, expiry tip+97u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+97u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +2u fin lazy | resolver: funding step hangs past stepTimeoutMs (it will send later): token lock, expiry now+18t
+      => t=2 (0.33 h) ROOT open expiry tip+93u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t
+      => t=3 (0.50 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; eP in block: token lock made | adversary: claims the tokens
+      => t=4 (0.67 h) ROOT open expiry tip+88u fin=tip-4u; tokens claimed expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | resolver: claims the ROOT
+      => t=5 (0.83 h) ROOT open expiry tip+85u fin=tip-4u; tokens claimed expiry now+16t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: ROOT claimed | resolver: the hung funding step resumes and sends a second lock
+      => t=6 (1.00 h) ROOT claimed expiry tip+82u fin=tip-4u; tokens claimed expiry now+15t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

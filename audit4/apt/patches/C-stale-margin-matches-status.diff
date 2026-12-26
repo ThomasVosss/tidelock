@@ -1,0 +1,14 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -57,7 +57,10 @@
+ }
+ 
+ export async function startResolver(config, env = process.env) {
+-  const timing = { ...DEFAULT_TIMING, ...(config.timing ?? {}) };
++  // maxStaleSeconds is carried into timing so the safety margin (protocol.mjs) subtracts exactly the
++  // staleness the status check accepts (config.ice.maxStaleSeconds), not a hardcoded 120 s.
++  const timing = { maxStaleSeconds: config.ice?.maxStaleSeconds ?? 120, ...DEFAULT_TIMING, ...(config.timing ?? {}) };
++  if (config.timing?.maxStaleSeconds == null) timing.maxStaleSeconds = config.ice?.maxStaleSeconds ?? 120;
+   checkConfig(config, timing);
+   // Every IceRoot relay is asked, and they must agree (see readLockAgreed and statusAgreed): one
+   // relay that lags or lies cannot decide when a lock is final, how much time is left, or the fee.

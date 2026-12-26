@@ -1,0 +1,21 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -415,10 +415,14 @@
+           }
+           if (max < 2n * base + tip) max = 2n * base + tip;
+           const me = act.evm.account.address ?? act.evm.account;
+-          const minedCounts = (await Promise.all(views.map((v) => v.getTransactionCount({ address: me, blockTag: "latest" }).catch(() => null)))).filter((x) => x != null);
+-          if (rec.claimNonce == null || (minedCounts.length && rec.claimNonce < Math.max(...minedCounts))) {
+-            const n = (await Promise.all(views.map((v) => v.getTransactionCount({ address: me, blockTag: "pending" }).catch(() => null)))).filter((x) => x != null);
+-            rec.claimNonce = n.length ? Math.max(...n) : null;
++          // The nonce comes from ONE trusted node -- the wallet's own node, which will include the
++          // transaction -- never from max(both): a higher value from any node is an unminable gap,
++          // not a safer choice (unlike the fee, where higher is safe). The configured RPC is used
++          // only when there is no wallet node. Re-read once the account has moved past it.
++          const nonceView = act.evm.checkPub ?? m.evmPub;
++          const mined = await nonceView.getTransactionCount({ address: me, blockTag: "latest" }).catch(() => null);
++          if (rec.claimNonce == null || (mined != null && rec.claimNonce < mined)) {
++            rec.claimNonce = await nonceView.getTransactionCount({ address: me, blockTag: "pending" }).catch(() => null);
+           }
+           Object.assign(call, { maxFeePerGas: max, maxPriorityFeePerGas: tip }, rec.claimNonce != null ? { nonce: rec.claimNonce } : {});
+           rec.claimFees = { tip: tip.toString(), max: max.toString() };

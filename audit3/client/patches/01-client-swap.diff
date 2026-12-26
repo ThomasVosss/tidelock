@@ -1,0 +1,270 @@
+--- a/src/client/swap.mjs
++++ b/src/client/swap.mjs
+@@ -100,27 +100,31 @@
+   const request = { ...r, expiresAt: JSON.parse(ev.content).expiresAt, id: ev.id, pubkey: ev.pubkey };
+   const quotes = [];
+   const problems = [];
++  // At most 20 problems are kept (they are saved with the swap); the rest are only counted.
++  let more = 0;
++  const note = (p) => (problems.length < 20 ? problems.push(String(p).slice(0, 200)) : more++);
+   const allowed = new Map(m.resolvers().map((a) => [a.evm.toLowerCase(), a]));
+   const close = m.pool.subscribe([{ kinds: [KIND.QUOTE], "#e": [ev.id] }], async (qe) => {
+     const { quote, problem } = await readQuote(qe, request, allowed, m.hrp).catch((e) => ({ problem: e.message }));
+-    if (!quote) return problems.push(problem);
++    if (!quote) return note(problem);
+     // A firm quote far worse than the price its own resolver announced (the estimate the user saw)
+     // is dropped, and so is one outside the user's own limit.
+     const a = allowed.get(String(quote.resolverEvm).toLowerCase());
+     const s = a?.markets.find((x) => sameEvm(x.token, token))?.[side];
+     const amt = BigInt(quote.tokenAmount);
+-    if (!s) return problems.push(`resolver ${quote.resolverEvm}: quotes a side it does not announce`);
++    if (!s) return note(`resolver ${quote.resolverEvm}: quotes a side it does not announce`);
+     {
+       const ann = (BigInt(rootAmount) * BigInt(s.pricePerRoot)) / 10n ** 18n;
+       const dev = BigInt(m.maxQuoteDeviationBps);
+-      if (side === "sell" ? amt * 10_000n < ann * (10_000n - dev) : amt * 10_000n > ann * (10_000n + dev)) return problems.push(`resolver ${quote.resolverEvm}: quote far from its announced price`);
++      if (side === "sell" ? amt * 10_000n < ann * (10_000n - dev) : amt * 10_000n > ann * (10_000n + dev)) return note(`resolver ${quote.resolverEvm}: quote far from its announced price`);
+     }
+-    if (limitTokenAmount != null && (side === "sell" ? amt < BigInt(limitTokenAmount) : amt > BigInt(limitTokenAmount))) return problems.push(`resolver ${quote.resolverEvm}: outside your limit`);
++    if (limitTokenAmount != null && (side === "sell" ? amt < BigInt(limitTokenAmount) : amt > BigInt(limitTokenAmount))) return note(`resolver ${quote.resolverEvm}: outside your limit`);
+     quotes.push(quote);
+   });
+   await m.pool.publish(ev);
+   await new Promise((res) => setTimeout(res, waitMs));
+   close();
++  if (more) problems.push(`and ${more} more answers that were not usable quotes`);
+   // Best for the user: the most tokens when selling ROOT, the fewest when buying it.
+   quotes.sort((a, b) => {
+     const d = BigInt(a.tokenAmount) - BigInt(b.tokenAmount);
+@@ -152,7 +156,7 @@
+  * null: the lock is then found on chain by its hash lock (see advance).
+  * BUY: locks the token on the EVM chain with `evm` = { pub, wallet, account }.
+  */
+-export async function takeQuote(m, rec, quote, { iceSigner = null, evm = null } = {}) {
++export async function takeQuote(m, rec, quote, { iceSigner = null, evm = null, persist = null } = {}) {
+   if (rec.quote) throw new Error("this swap already took a quote");
+   if (quote.validUntil < nowS()) throw new Error("the quote expired: ask again");
+   // A first attempt may have gone out even if it ended in an error (a wallet or RPC failure after
+@@ -174,12 +178,14 @@
+     rec.iceExpiryHeight = userIceExpiryHeight(tip, m.timing);
+     rec.state = "locking";
+     if (!iceSigner) throw new Error("an IceRoot signer is needed to sell ROOT");
++    await persist?.(rec); // the quote and the attempt are saved before any lock can leave
+     const lockId = await iceSigner.lock({ recipient: o.resolverIce, amount: BigInt(o.rootAmount), hashLock: o.hashLock, expiryHeight: rec.iceExpiryHeight });
+     if (lockId) await recordUserLock(m, rec, lockId);
+   } else {
+     if (!evm) throw new Error("an EVM wallet is needed to buy ROOT");
+     rec.evmExpiry = (await evmNow(m.evmPub)) + m.timing.evmLongSeconds;
+     rec.state = "locking";
++    await persist?.(rec); // the quote and the attempt are saved before any lock can leave
+     await ensureAllowance(evm, o.token, m.market.escrow, BigInt(o.tokenAmount));
+     const hash = await evm.wallet.writeContract({
+       address: m.market.escrow, abi: ESCROW_ABI, functionName: "lock", account: evm.account,
+@@ -187,6 +193,7 @@
+       ...(isNative(o.token) ? { value: BigInt(o.tokenAmount) } : {}),
+     });
+     rec.userLockTx = hash;
++    await persist?.(rec);
+     const { lockId } = await lockIdOf(m.evmPub, hash);
+     await recordUserLock(m, rec, strip0x(lockId));
+   }
+@@ -265,6 +272,7 @@
+ 
+ const CLAIM_RESEND_SECONDS = 120; // an Ethereum claim not in a block by then is replaced with a higher fee
+ const ICE_CLAIM_RESEND_SECONDS = 30; // an IceRoot claim is sent again this often until it lands
++const MIN_PRIORITY_FEE = 10n ** 8n; // 0.1 gwei: a claim is never priced at a few wei
+ 
+ /**
+  * Moves the swap forward as far as the chains allow, and says what is next. Safe to call again and
+@@ -289,7 +297,12 @@
+       const found = await findUserIceLock(m, rec);
+       if (found) await recordUserLock(m, rec, found);
+       else return say(rec, "locking", "Waiting for your ROOT lock to appear on IceRoot.");
+-    } else return say(rec, "locking", "Waiting for your lock.");
++    } else {
++      // A purchase lock sent before a reload: found on chain by its hash lock.
++      const found = await findOwnLock(m, rec, o).catch(() => null);
++      if (found) await recordUserLock(m, rec, found);
++      else return say(rec, "locking", "Waiting for your lock.");
++    }
+   }
+ 
+   if (rec.side === "sell") return advanceSell(m, rec, act, o, minConfirmations);
+@@ -298,6 +311,7 @@
+ 
+ async function advanceSell(m, rec, act, o, minConfirmations) {
+   let mine, tip;
++  rec.iceDegraded = false;
+   try {
+     [mine, tip] = await Promise.all([m.iceLock(rec.userLock), m.iceStatus()]);
+   } catch (e) {
+@@ -321,12 +335,16 @@
+   if (l?.state === 2) {
+     rec.claimed = true;
+     rec.secretOut = true;
+-    if (mine?.state === "claimed") return say(rec, "completed", "Done: you received the tokens and the resolver took the ROOT.");
++    if (mine?.state === "claimed" && !rec.iceDegraded) return say(rec, "completed", "Done: you received the tokens and the resolver took the ROOT.");
+     // Paid, and the resolver never took the ROOT before the user's lock expired: it comes back too.
+     if (mine?.state === "open" && mine.expiryFinal) return refundStep(m, rec, mine, tip, act, "You received the tokens.");
+     return say(rec, "claimed", "You received the tokens. The resolver now claims the ROOT with the revealed secret.");
+   }
+-  if (mine?.state === "refunded") return say(rec, "refunded", "Your ROOT came back to you.");
++  // A terminal state is taken only from every relay's agreed read, never from the degraded one.
++  if (mine?.state === "refunded") {
++    if (rec.iceDegraded) return say(rec, rec.state, "One relay says your ROOT lock was refunded; waiting for every relay to agree.");
++    return say(rec, "refunded", "Your ROOT came back to you.");
++  }
+ 
+   if (l?.state === 1 && rec.claimTx) {
+     // A claim was sent: wait for it. If it was reverted or dropped, the secret may be public: claim again.
+@@ -337,6 +355,17 @@
+       rec.claimTx = null;
+     }
+   }
++  // The lock is still open, so no claim of ours was mined: if the claim's nonce has been used by
++  // another transaction (a cancel in the wallet, a replacement), the next claim needs a new one.
++  if (l?.state === 1 && !rec.claimTx && rec.claimNonce != null && act.evm) {
++    const view = act.evm.checkPub ?? m.evmPub;
++    const used = await view.getTransactionCount({ address: act.evm.account.address ?? act.evm.account, blockTag: "latest" }).catch(() => null);
++    if (used != null && used > rec.claimNonce) {
++      rec.notes.push(`nonce ${rec.claimNonce} was used by another transaction: the claim gets a new one`);
++      rec.claimNonce = null;
++      rec.claimFees = null;
++    }
++  }
+   if (l?.state === 1 && !rec.claimTx) {
+     const now = await evmNow(m.evmPub);
+     let ready;
+@@ -358,19 +387,31 @@
+         const call = { address: m.market.escrow, abi: ESCROW_ABI, functionName: "claim", account: act.evm.account, args: [with0x(rec.resolverLock), with0x(rec.secret)], gas: 200_000n };
+         // A claim that did not land is replaced, same nonce, with fees 25 % higher each time (and the
+         // max fee at least twice the base fee), so a rise in gas prices cannot keep it out until expiry.
++        // Fee data and the nonce are read from the configured RPC *and* the wallet's node, and the
++        // higher of each is used: one node cannot price the claim out of every block, nor give it the
++        // nonce of a transaction the wallet already has pending.
+         try {
+-          const fees = await m.evmPub.estimateFeesPerGas();
+-          const base = (await m.evmPub.getBlock()).baseFeePerGas ?? 0n;
+-          const bump = (x) => (x * 125n) / 100n;
+-          let tip = fees.maxPriorityFeePerGas ?? 10n ** 9n;
+-          let max = fees.maxFeePerGas ?? 2n * base + tip;
++          const views = [m.evmPub, act.evm.checkPub].filter(Boolean);
++          const fees = await Promise.all(views.map((v) => v.estimateFeesPerGas().catch(() => ({}))));
++          const bases = await Promise.all(views.map((v) => v.getBlock().then((b) => b.baseFeePerGas ?? 0n, () => 0n)));
++          const big = (xs) => xs.filter((x) => typeof x === "bigint").reduce((a, b) => (a > b ? a : b), 0n);
++          const bump = (x) => (x * 125n + 99n) / 100n + 1n; // at least 25 % and at least 1 wei more
++          const base = big(bases);
++          let tip = big(fees.map((f) => f.maxPriorityFeePerGas));
++          if (tip < MIN_PRIORITY_FEE) tip = MIN_PRIORITY_FEE;
++          let max = big(fees.map((f) => f.maxFeePerGas));
+           if (rec.claimFees) {
+             tip = [tip, bump(BigInt(rec.claimFees.tip))].reduce((a, b) => (a > b ? a : b));
+             max = [max, bump(BigInt(rec.claimFees.max))].reduce((a, b) => (a > b ? a : b));
+           }
+           if (max < 2n * base + tip) max = 2n * base + tip;
+-          if (rec.claimNonce == null) rec.claimNonce = await m.evmPub.getTransactionCount({ address: act.evm.account.address ?? act.evm.account, blockTag: "pending" });
+-          Object.assign(call, { nonce: rec.claimNonce, maxFeePerGas: max, maxPriorityFeePerGas: tip });
++          if (rec.claimNonce == null) {
++            const addr = act.evm.account.address ?? act.evm.account;
++            const counts = await Promise.all(views.map((v) => v.getTransactionCount({ address: addr, blockTag: "pending" }).catch(() => null)));
++            const n = counts.filter((x) => x != null);
++            if (n.length) rec.claimNonce = Math.max(...n);
++          }
++          Object.assign(call, { maxFeePerGas: max, maxPriorityFeePerGas: tip }, rec.claimNonce != null ? { nonce: rec.claimNonce } : {});
+           rec.claimFees = { tip: tip.toString(), max: max.toString() };
+         } catch {
+           /* a node without fee data: the wallet chooses */
+@@ -382,27 +423,36 @@
+           if (k(again) !== k(l)) return say(rec, "resolver_locked", "Not claiming: your wallet's node sees this lock differently. Your secret stays private.");
+         }
+         // Saved as out before the wallet is asked, so a reload while the wallet is open never forgets
+-        // that the secret may be public. Only a refusal in the wallet itself puts it back.
++        // that the secret may be public. Every ask is counted and saved first: only when every ask
++        // so far ended in a refusal in the wallet can the secret still be private.
+         rec.secretOut = true;
+         rec.claimSentAt = nowS();
+-        await act.persist?.(rec);
++        rec.claimAsks = (rec.claimAsks ?? 0) + 1;
++        await act.persist?.(rec); // throws if the record cannot be saved: then nothing is sent
+         let hash;
+         try {
+           hash = await act.evm.wallet.writeContract(call);
+         } catch (e) {
+           const refused = e?.code === 4001 || e?.name === "UserRejectedRequestError" || e?.cause?.code === 4001 || /rejected|denied/i.test(e?.shortMessage ?? e?.message ?? "");
+-          if (refused && !rec.claimTx && !rec.claimed) rec.secretOut = !!rec.secretSentBefore;
++          if (refused) rec.claimRefusals = (rec.claimRefusals ?? 0) + 1;
++          if (refused && !rec.claimTx && !rec.claimed && !rec.secretSentBefore && rec.claimRefusals === rec.claimAsks) rec.secretOut = false;
+           await act.persist?.(rec);
+           return say(rec, "ready_to_claim", `The claim was not sent (${e.shortMessage ?? e.message}).`);
+         }
+         rec.secretSentBefore = true;
+         rec.claimTx = hash;
++        rec.claimHashes = [...(rec.claimHashes ?? []), hash];
+         rec.state = "claiming";
+-        const receipt = await m.evmPub.waitForTransactionReceipt({ hash });
+-        if (receipt.status !== "success") {
++        await act.persist?.(rec); // the claim is out: saved before the (long) wait for its receipt
++        let replaced = null;
++        const receipt = await m.evmPub.waitForTransactionReceipt({ hash, onReplaced: (x) => (replaced = x) });
++        // A transaction that took the claim's nonce is a claim only if it was the same call repriced
++        // (the wallet's "speed up"); a cancel or any other transaction paid nothing.
++        if (receipt.status !== "success" || (replaced && replaced.reason !== "repriced") || (receipt.transactionHash.toLowerCase() !== hash.toLowerCase() && !replaced)) {
+           rec.claimTx = null;
+-          return say(rec, "ready_to_claim", "The claim was reverted. Claim again now: your secret is already public.");
++          return say(rec, "ready_to_claim", "The claim did not go through. Claim again now: your secret is already public.");
+         }
++        if (replaced) rec.claimTx = receipt.transactionHash;
+         rec.claimed = true;
+         return say(rec, "claimed", "You received the tokens. The resolver now claims the ROOT with the revealed secret.");
+       }
+@@ -433,13 +483,19 @@
+       why = e.message;
+     }
+   }
+-  // Done only when the ROOT lock for the user is claimed, on every relay, in a final block.
++  // Done only when the ROOT lock for the user is claimed, on every relay, in a final block. A
++  // degraded read (any relay) may say "claimed": the claim is then sent again, never taken as done.
+   if (l?.state === "claimed") {
+-    rec.claimed = true;
+-    rec.secretOut = true;
+-    const final = Number.isSafeInteger(l.closedHeight) && Number.isSafeInteger(tip?.finalizedHeight) && l.closedHeight <= tip.finalizedHeight;
+-    if (final) return say(rec, "completed", "Done: you received the ROOT and the resolver took the tokens.");
+-    return say(rec, "claimed", "You claimed the ROOT. Waiting for IceRoot to make the claim final.");
++    const [agreed, all] = await Promise.all([m.iceLock(rec.resolverLock), m.iceStatus()]).catch(() => [null, null]);
++    if (agreed?.state === "claimed") {
++      rec.claimed = true;
++      rec.secretOut = true;
++      const final = Number.isSafeInteger(agreed.closedHeight) && Number.isSafeInteger(all?.finalizedHeight) && agreed.closedHeight <= all.finalizedHeight;
++      if (final) return say(rec, "completed", "Done: you received the ROOT and the resolver took the tokens.");
++      return say(rec, "claimed", "You claimed the ROOT. Waiting for IceRoot to make the claim final.");
++    }
++    if (rec.secretOut && !l.expiryFinal && (!rec.claimTx || nowS() - (rec.claimSentAt ?? 0) >= ICE_CLAIM_RESEND_SECONDS)) return iceClaim(m, rec, act, "One relay says the ROOT is claimed, the others do not agree yet: claim again now (your secret is already public).");
++    return say(rec, "claiming", "One relay says the ROOT is claimed; waiting for every relay to agree.");
+   }
+   if (l?.state === "open" && tip) {
+     if (!rec.secretOut) {
+@@ -476,16 +532,20 @@
+ async function iceClaim(m, rec, act, readyText) {
+   if (!act.iceSigner?.claim) return say(rec, "ready_to_claim", readyText);
+   rec.claimSentAt = nowS();
++  // Saved as out before the signer submits anything (a reload during the submission must not
++  // forget it); only a signer that says nothing left this device puts it back.
++  const wasOut = !!rec.secretOut;
++  rec.secretOut = true;
++  await act.persist?.(rec);
+   try {
+     rec.claimTx = await act.iceSigner.claim({ lockId: rec.resolverLock, secret: rec.secret });
+-    rec.secretOut = true;
+   } catch (e) {
+     rec.claimTx = null;
+-    // Out unless the signer says the claim never left this device (a refusal after submission still
+-    // hands it over, and a signer that does not say is assumed to have sent it).
+-    if (!e.secretNotSent) rec.secretOut = true;
++    if (e.secretNotSent && !wasOut) rec.secretOut = false;
++    await act.persist?.(rec);
+     return say(rec, "ready_to_claim", `The claim was not sent (${e.message}). Claim again now.`);
+   }
++  await act.persist?.(rec);
+   return say(rec, "claiming", "Claim sent. Waiting for IceRoot to include it.");
+ }
+ 

@@ -1,0 +1,20 @@
+R3: SELL, adversarial user runs 1 of 2 relays, honest relays out for one tick
+property violated: S1-resolver
+
+  init: adversary locks ROOT, expiry tip+95u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+95u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}
+    ... 1 tick(s) with nothing but blocks ...
+  ice +2u fin lazy | resolver: funds: token lock, expiry now+18t
+      => t=2 (0.33 h) ROOT open expiry tip+91u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}
+  ice +3u fin lazy; eP in block: token lock made
+      => t=3 (0.50 h) ROOT open expiry tip+88u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}
+    ... 15 tick(s) with nothing but blocks ...
+  ice +3u fin lazy | adversary: claims the tokens
+      => t=19 (3.17 h) ROOT open expiry tip+40u fin=tip-4u; tokens claimed expiry now+1t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}
+  ice +3u fin lazy | resolver: claims the ROOT [a lying relay reports a lower nonce (the lowest is used)]
+      => t=20 (3.33 h) ROOT open expiry tip+37u fin=tip-4u; tokens claimed expiry now+0t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)]
+      => t=21 (3.50 h) ROOT open expiry tip+34u fin=tip-4u; tokens claimed expiry now-1t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}
+    ... the same 12 more tick(s) ...
+  ice +3u fin lazy; icP in block: icP refused (bad_nonce / fee_too_low: built from the adversary's relay) | resolver: resends the ROOT claim [a lying relay reports a lower nonce (the lowest is used)] | adversary: refunds its ROOT
+      => t=34 (5.67 h) ROOT refunded expiry tip-5u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:1 iceCens:0 evmCens:0}

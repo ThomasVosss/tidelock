@@ -1,0 +1,39 @@
+--- a/contracts/SwapEscrow.sol
++++ b/contracts/SwapEscrow.sol
+@@ -53,6 +53,9 @@
+     /// call's value. Any other address is an ERC-20 token.
+     address public constant NATIVE = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
+     uint256 private constant NATIVE_PAY_GAS = 50_000;
++    /// Gas a pushed credit is delivered with: fixed, so that whoever submits the push cannot choose
++    /// how much the receiver gets (and make its onward calls fail while the receive itself succeeds).
++    uint256 private constant PUSH_GAS = 1_000_000;
+ 
+     // ---------------------------------------------------------------- immutable configuration
+ 
+@@ -114,6 +117,7 @@
+     error Screened(address account);
+     error ScreeningUnavailable();
+     error NotParty();
++    error PushGasTooLow();
+ 
+     // ---------------------------------------------------------------- modifiers
+ 
+@@ -244,13 +248,15 @@
+         emit NativeCreditWithdrawn(msg.sender, to, amount);
+     }
+ 
+-    /// @notice Sends `account` its native credit with all the gas the caller provides, for a contract
+-    ///         that cannot call withdrawNativeCredit itself. Anyone may submit it; only `account` is paid.
++    /// @notice Sends `account` its native credit with exactly PUSH_GAS gas, for a contract that cannot
++    ///         call withdrawNativeCredit itself. Anyone may submit it; only `account` is paid.
+     function pushNativeCredit(address account) external nonReentrant {
+         uint256 amount = nativeCredit[account];
+         if (amount == 0) revert ZeroAmount();
+         nativeCredit[account] = 0;
+-        (bool ok, ) = account.call{value: amount}("");
++        // The callee must get the whole PUSH_GAS (63/64 rule), with enough left to finish here.
++        if (gasleft() < PUSH_GAS + PUSH_GAS / 63 + 20_000) revert PushGasTooLow();
++        (bool ok, ) = account.call{value: amount, gas: PUSH_GAS}("");
+         if (!ok) revert TransferFailed();
+         emit NativeCreditWithdrawn(account, account, amount);
+     }

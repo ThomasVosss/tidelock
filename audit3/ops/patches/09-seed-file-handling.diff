@@ -1,0 +1,53 @@
+--- a/.gitignore
++++ b/.gitignore
+@@ -5,6 +5,8 @@
+ data/*
+ !data/risk-list.json
+ config/resolver.json
++*.seed
++config/*.seed
+ config/risk-extra.txt
+ *.tmp
+ .env
+--- a/scripts/new-ice-key.mjs
++++ b/scripts/new-ice-key.mjs
+@@ -1,14 +1,17 @@
+ // Makes a new IceRoot test key for a resolver and writes its seed to a file only you can read.
+ // The seed is never printed. Usage: node scripts/new-ice-key.mjs [file, default config/resolver-ice.seed]
+-import { existsSync, readFileSync, writeFileSync } from "node:fs";
++import { existsSync, readFileSync, writeFileSync, statSync } from "node:fs";
+ import { randomBytes } from "node:crypto";
+ import { loadCore } from "../src/iceroot/core.mjs";
+ 
+-const file = process.argv[2] ?? "config/resolver-ice.seed";
++const file = process.argv[2] ?? "data/resolver-ice.seed"; // data/ is ignored by git
+ const network = readFileSync(new URL("../config/iceroot-testnet.network.json", import.meta.url), "utf8");
+ const net = JSON.parse(network);
+ let seed;
+-if (existsSync(file)) seed = readFileSync(file, "utf8").trim();
++if (existsSync(file)) {
++  if (statSync(file).mode & 0o077) throw new Error(`${file} is readable by others: chmod 600 it first`);
++  seed = readFileSync(file, "utf8").trim();
++}
+ else {
+   seed = randomBytes(32).toString("hex");
+   writeFileSync(file, `${seed}\n`, { mode: 0o600 });
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -39,7 +39,15 @@
+   const network = readFileSync(config.ice.network, "utf8");
+   const hrp = JSON.parse(network).hrp;
+   const chain = core.loadChain({ network, chainId: config.ice.chainId, genesisHash: config.ice.genesisHash, relays: config.ice.relays });
+-  const iceKey = env.RESOLVER_ICE_SEED ? core.keyFromSeed(chain, env.RESOLVER_ICE_SEED) : core.keyFromPhrase(chain, env.RESOLVER_ICE_PHRASE ?? "");
++  // The seed may come from a file (RESOLVER_ICE_SEED_FILE, mode 600) rather than the environment,
++  // which other processes of the same user, crash reporters and unit files can read.
++  let seedText = env.RESOLVER_ICE_SEED;
++  if (!seedText && env.RESOLVER_ICE_SEED_FILE) {
++    if (statSync(env.RESOLVER_ICE_SEED_FILE).mode & 0o077) throw new Error("RESOLVER_ICE_SEED_FILE is readable by others: chmod 600 it");
++    seedText = readFileSync(env.RESOLVER_ICE_SEED_FILE, "utf8").trim();
++  }
++  const iceKey = seedText ? core.keyFromSeed(chain, seedText) : core.keyFromPhrase(chain, env.RESOLVER_ICE_PHRASE ?? "");
++  seedText = null;
+   if (!env.RESOLVER_EVM_KEY) throw new Error("set RESOLVER_EVM_KEY");
+   const evm = evmClients({ chainId: config.evm.chainId, rpcUrl: config.evm.rpcUrl, privateKey: env.RESOLVER_EVM_KEY });
+   const escrow = config.evm.escrow;

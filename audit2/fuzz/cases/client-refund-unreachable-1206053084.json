@@ -1,0 +1,243 @@
+{
+ "kind": "refund-unreachable",
+ "run": {
+  "seed": 1206053084,
+  "side": "buy",
+  "token": "native",
+  "nRelays": 3,
+  "faultRate": 0,
+  "minConf": 2,
+  "manualSell": false,
+  "manualIce": false,
+  "secret": "d6f250f6a2b97eea1fe4575e23b87ceac4fe44ef5810cf0bc7a6058c4dc80fda",
+  "reqId": "c5ccb8bd43114e4ea4f6e812cd811d0a220c6d9c799561a5702a42ee5da5a2a5",
+  "quoteId": "044e5f405e05a8689099228bb6d04deb1d236a7015fc48c1c633e6409708020c",
+  "boardSeed": "699af9dfd1e3abd7c3d9be726e9db61bf3509a576eb8c04f656333e731e66b98",
+  "resolverBoard": "3e2adbb001016bcf334dd3a6613476366ae3c8fb8a34004d4929285604fe5485",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 1031
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "honest",
+      "expOff": -148
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "ice",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   },
+   {
+    "i": 1,
+    "time": {
+     "boundary": "rlockMargin",
+     "off": 1
+    },
+    "blockRate": 0.5,
+    "lag": 106,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "expShort",
+      "expOff": 93
+     },
+     {
+      "a": "locked",
+      "ref": "last",
+      "signer": "resolver"
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "ice",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": true,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": false
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 1111
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "hash",
+      "expOff": 127
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": true
+   },
+   {
+    "i": 3,
+    "time": {
+     "boundary": "rlockMargin",
+     "off": 2
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "kind",
+      "expOff": -151
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   },
+   {
+    "i": 4,
+    "time": {
+     "boundary": "rlockExpiryFinal",
+     "off": 0
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "expEdge",
+      "expOff": 12
+     },
+     {
+      "a": "locked",
+      "ref": "last",
+      "signer": "resolver"
+     }
+    ],
+    "greedy": false,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "none",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   },
+   {
+    "i": 5,
+    "time": {
+     "dt": 1198
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "locked",
+      "ref": "last",
+      "signer": "resolver"
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   }
+  ]
+ }
+}

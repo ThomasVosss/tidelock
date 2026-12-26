@@ -1,0 +1,127 @@
+--- a/src/resolver/bot.mjs	2026-12-25 22:35:08.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 22:41:43.889993809 +0100
+@@ -140,6 +140,26 @@
+     const rs = await Promise.allSettled(signed.map((x) => iceSubmit(x.bytes)));
+     if (rs.every((r) => r.status === "rejected")) throw rs[0].reason;
+   };
++  // IceRoot writes go out one at a time, like Ethereum writes (evmSend): steps run several at once
++  // and the IceRoot account has one nonce sequence, so two steps that read the next nonce together
++  // sign two transactions with one nonce and IceRoot takes one. A claim or a refund is signed again
++  // later; a ROOT lock is not (its id is journaled, and a lock is never signed twice), so a lock that
++  // lost its nonce would never land. The nonce is read, signed and submitted inside one turn.
++  const iceSend = (() => {
++    let q = Promise.resolve();
++    return (fn) => {
++      const run = q.then(fn, fn);
++      q = run.catch(() => {});
++      return run;
++    };
++  })();
++  /** Signs `build` once per relay context and submits every copy, in one IceRoot write turn. */
++  const signAndSubmit = (build, before = () => {}) => iceSend(async () => {
++    const signed = await signEach(build);
++    before(signed);
++    await submitEach(signed);
++    return signed;
++  });
+   const core = await loadCore();
+   if (config.ice.maxFee) core.maxFee = BigInt(config.ice.maxFee);
+   const network = readFileSync(config.ice.network, "utf8");
+@@ -755,11 +775,11 @@
+           }
+         }
+         if (tip.height > iceClaimDeadline(lock, timing)) log(`sell ${o.id.slice(0, 8)}: late claim, height ${tip.height} past the aim ${iceClaimDeadline(lock, timing)}`);
+-        const signed = await signEach((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: e.secret }));
+-        e.claimTx = signed[0].id;
+-        e.claimSentAt = Date.now();
+-        saveSoft();
+-        await submitEach(signed);
++        const signed = await signAndSubmit((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: e.secret }), (x) => {
++          e.claimTx = x[0].id;
++          e.claimSentAt = Date.now();
++          saveSoft();
++        });
+         log(`sell ${o.id.slice(0, 8)}: claimed the user's ROOT, tx ${signed[0].id.slice(0, 10)} (${signed.length} cop${signed.length > 1 ? "ies" : "y"})`);
+         saveSoft();
+       } else {
+@@ -792,9 +812,8 @@
+       else if (seen?.state === "open" && Date.now() - (e.claimSentAt ?? 0) > 30_000) {
+         // Not in a block after a minute: the pool may have dropped it. A second claim of the same
+         // lock is harmless (the chain takes one), so sign it again with a fresh nonce.
+-        const signed = await signEach((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: e.secret }));
+         e.claimSentAt = Date.now();
+-        await submitEach(signed).catch((err) => log(`resubmit: ${err.message}`));
++        await signAndSubmit((n, ctx) => core.htlcClaim(chain, iceKey, n, ctx, { lockId: e.userLock, secret: e.secret })).catch((err) => log(`resubmit: ${err.message}`));
+       }
+       save();
+     }
+@@ -880,20 +899,25 @@
+       // One copy only (two copies with consecutive nonces could both land), signed with a nonce
+       // every relay that answers agrees on, and never while a transaction of ours is in the pool
+       // (after a step that outlived stepTimeoutMs, or a restart from .bak, it may be a lock).
+-      const accs = (await Promise.allSettled(apis.map((a) => a.account(iceKey.address)))).filter((r) => r.status === "fulfilled").map((r) => r.value);
+-      if (!accs.length) return wait(o, e, "no relay answered for our account");
+-      if (new Set(accs.map((a) => String(a.nextNonce))).size > 1) return wait(o, e, "the relays disagree about our nonce: not locking");
+-      const acc = accs[0];
+-      if (acc.nextNonce - 1n > acc.nonce) return wait(o, e, "a transaction of ours is still in the pool: not locking now");
+-      if (Date.now() - stepStarted.get(e.request.id) > (config.stepTimeoutMs ?? 60_000)) return wait(o, e, "this step took too long: checking again before locking");
+-      const signed = core.htlcLock(chain, iceKey, acc.nextNonce, await ice.buildContext(), {
+-        recipient: o.userIce, amount: BigInt(o.rootAmount), hashLock: o.hashLock, expiryHeight: check.iceExpiryHeight,
++      // The nonce is read, the lock signed and submitted in one IceRoot write turn (see iceSend).
++      const why = await iceSend(async () => {
++        const accs = (await Promise.allSettled(apis.map((a) => a.account(iceKey.address)))).filter((r) => r.status === "fulfilled").map((r) => r.value);
++        if (!accs.length) return "no relay answered for our account";
++        if (new Set(accs.map((a) => String(a.nextNonce))).size > 1) return "the relays disagree about our nonce: not locking";
++        const acc = accs[0];
++        if (acc.nextNonce - 1n > acc.nonce) return "a transaction of ours is still in the pool: not locking now";
++        if (Date.now() - stepStarted.get(e.request.id) > (config.stepTimeoutMs ?? 60_000)) return "this step took too long: checking again before locking";
++        const signed = core.htlcLock(chain, iceKey, acc.nextNonce, await ice.buildContext(), {
++          recipient: o.userIce, amount: BigInt(o.rootAmount), hashLock: o.hashLock, expiryHeight: check.iceExpiryHeight,
++        });
++        e.myLock = signed.lockId; // the lock id is the transaction id: known before it is sent
++        e.myLockBytes = signed.bytes;
++        journal(o.hashLock, signed.lockId, strip0x(String(e.userLock))); // append-only, synced: survives a rollback of the state file
++        save();
++        await iceSubmit(signed.bytes);
++        return null;
+       });
+-      e.myLock = signed.lockId; // the lock id is the transaction id: known before it is sent
+-      e.myLockBytes = signed.bytes;
+-      journal(o.hashLock, signed.lockId, strip0x(String(e.userLock))); // append-only, synced: survives a rollback of the state file
+-      save();
+-      await iceSubmit(signed.bytes);
++      if (why) return wait(o, e, why);
+       log(`buy ${o.id.slice(0, 8)}: locked ${o.rootAmount} ROOT units for the user, lock ${e.myLock.slice(0, 10)}`);
+     }
+     if (e.myLock && !e.onChain) {
+@@ -939,20 +963,20 @@
+         } else e.claimTx = `already ${userLock?.state}`;
+         save();
+       } else if (lock?.state === "open" && lock.expiryFinal && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
+-        const signed = await signEach((n, ctx) => core.htlcRefund(chain, iceKey, n, ctx, { lockId: e.myLock }));
+-        e.refundTx = signed[0].id;
+-        e.refundSentAt = Date.now();
+-        save();
+-        await submitEach(signed);
++        await signAndSubmit((n, ctx) => core.htlcRefund(chain, iceKey, n, ctx, { lockId: e.myLock }), (x) => {
++          e.refundTx = x[0].id;
++          e.refundSentAt = Date.now();
++          save();
++        });
+         log(`buy ${o.id.slice(0, 8)}: the user never claimed; ROOT refunded`);
+       } else if (reads.some((x) => x.state === "open" && x.expiryFinal) && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
+         // Some relay shows the refund due even if the first open answer does not: send it (the chain
+         // judges a refund, so a relay that lies cannot make it unsafe).
+-        const signed = await signEach((n, ctx) => core.htlcRefund(chain, iceKey, n, ctx, { lockId: e.myLock }));
+-        e.refundTx = signed[0].id;
+-        e.refundSentAt = Date.now();
+-        save();
+-        await submitEach(signed);
++        await signAndSubmit((n, ctx) => core.htlcRefund(chain, iceKey, n, ctx, { lockId: e.myLock }), (x) => {
++          e.refundTx = x[0].id;
++          e.refundSentAt = Date.now();
++          save();
++        });
+       } else if (lock?.state === "refunded") {
+         // Ends the swap: only when every relay shows it refunded in a final block. One relay's
+         // "refunded" while the others fail must not stop the watch for the user's claim.

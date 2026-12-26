@@ -1,0 +1,53 @@
+--- a/src/resolver/bot.mjs	2026-12-25 19:10:46.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 20:16:46.505144747 +0100
+@@ -16,6 +16,8 @@
+ import { DEFAULT_TIMING, iceClaimDeadline, orderOf, quoteAmount, resolverChecksUserEvmLock, resolverChecksUserIceLock, strip0x, with0x, sameEvm } from "../protocol.mjs";
+ import { RelayPool, boardPublicKey, powBits } from "../board/nostr.mjs";
+ import { KIND, REQUEST_POW_BITS, makeAnnounce, makeLocked, makeQuote, marketTag, readRequest, readTake } from "../board/events.mjs";
++import { mkdirSync } from "node:fs";
++import { dirname, join } from "node:path";
+ 
+ // Text from relays, nodes and HTTP sources reaches the log through error messages: one line each,
+ // no control characters, bounded.
+@@ -336,6 +338,30 @@
+   };
+   const usedHashLocks = new Set(Object.values(mine).map((e) => e.request?.hashLock).filter(Boolean));
+ 
++  // A sale's ROOT lock says nothing about the market it was made for: any process that receives ROOT
++  // at this IceRoot address (another escrow, another chain) would accept it for a request with the
++  // same hash lock in its own market and fund it again. Before funding a sale, its lock id is
++  // claimed in a directory shared by every process with this IceRoot address (ice.claimDir; by
++  // default next to the state file): one lock id, one swap, across processes.
++  const claimDir = config.ice.claimDir ?? join(dirname(stateFile), `ice-claims-${iceKey.address.slice(-20)}`);
++  const claimSaleLock = (lockId, swapKey) => {
++    mkdirSync(claimDir, { recursive: true, mode: 0o700 });
++    const mark = join(claimDir, strip0x(String(lockId)));
++    try {
++      const fd = openSync(mark, "wx", 0o600);
++      try {
++        writeSync(fd, `${swapKey}\n`);
++        fsyncSync(fd);
++      } finally {
++        closeSync(fd);
++      }
++      return true;
++    } catch (err) {
++      if (err.code !== "EEXIST") throw err;
++      return readFileSync(mark, "utf8").trim() === swapKey;
++    }
++  };
++
+   // ------------------------------------------------------------ prices and inventory
+ 
+   async function inventory(m) {
+@@ -660,6 +686,10 @@
+       if (inPool > mined) return wait(o, e, "a transaction of ours is still in the pool: not locking now");
+       // A step that took longer than stepTimeoutMs decided on reads that are that old: decide again.
+       if (Date.now() - stepStarted.get(e.request.id) > (config.stepTimeoutMs ?? 60_000)) return wait(o, e, "this step took too long: checking again before locking");
++      if (!claimSaleLock(e.userLock, `${config.evm.chainId}:${escrow.toLowerCase()}:${e.request.id}`)) {
++        e.done = true;
++        return wait(o, e, "that ROOT lock already backs a swap in another market of this IceRoot address");
++      }
+       e.lockNonce = inPool;
+       e.lockTx = "pending";
+       save();

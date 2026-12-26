@@ -1,0 +1,19 @@
+--- a/contracts/SwapEscrow.sol
++++ b/contracts/SwapEscrow.sol
+@@ -310,7 +310,15 @@
+     /// Pays `value` of `token` to `to`. Native coin that `to` rejects is credited to it instead of
+     /// reverting, so a claim or a refund can always complete.
+     function _pay(address token, address to, uint256 value) private {
+-        if (token != NATIVE) return _safeTransfer(token, to, value);
++        if (token != NATIVE) {
++            // The same check as on the way in: a token that changed (an upgrade to a no-op, a broken
++            // implementation) must not close a lock, and reveal its secret, without paying it.
++            uint256 before = _balance(token);
++            _safeTransfer(token, to, value);
++            uint256 after_ = _balance(token);
++            if (after_ > before || before - after_ != value) revert UnexpectedTokenAmount();
++            return;
++        }
+         // Bounded gas: enough for any wallet (smart accounts included) to receive, never enough for a
+         // receiver to make the rest of the call run out of gas. Whatever fails is credited.
+         (bool ok, ) = to.call{value: value, gas: NATIVE_PAY_GAS}("");

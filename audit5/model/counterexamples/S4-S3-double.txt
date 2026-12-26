@@ -1,0 +1,9 @@
+S4: BUY, both honest: restart from .bak right after funding, lock 20 min in the pool
+property violated: S3-double
+
+  init: user locks tokens, expiry now+72t, lag 4u
+      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: waits | resolver: funds; then the state file is lost and the resolver restarts from .bak (the lock is forgotten): ROOT lock, expiry tip+54u
+      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+71t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy | user: waits | resolver: funds again: its earlier lock is still in the pool: ROOT lock, expiry tip+54u
+      => t=2 (0.33 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+70t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

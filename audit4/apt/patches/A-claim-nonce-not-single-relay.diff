@@ -1,0 +1,22 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -83,7 +83,18 @@
+     }
+     throw last;
+   };
+-  const claimContext = () => firstOk(async (a) => ({ acc: await a.account(iceKey.address), ctx: await a.buildContext() }));
++  // The fee/configuration context may come from the first relay that answers (the fee is bounded by
++  // the core's maxFee ceiling). The account NONCE must not: a single relay that reports a gapped or
++  // reused nonce would strand every claim and refund. Read the account from every relay that answers
++  // and use the LOWEST nextNonce, so one relay cannot inflate it into an unminable gap (a too-low
++  // value is simply rejected by the chain and retried, never a loss).
++  const claimContext = async () => {
++    const ctx = await firstOk(async (a) => await a.buildContext());
++    const accs = (await Promise.allSettled(apis.map((a) => a.account(iceKey.address)))).filter((r) => r.status === "fulfilled").map((r) => r.value);
++    if (!accs.length) throw new Error("no IceRoot relay answered for the account");
++    const nextNonce = accs.map((a) => a.nextNonce).reduce((x, y) => (x < y ? x : y));
++    return { acc: { ...accs[0], nextNonce }, ctx };
++  };
+   const core = await loadCore();
+   if (config.ice.maxFee) core.maxFee = BigInt(config.ice.maxFee);
+   const network = readFileSync(config.ice.network, "utf8");

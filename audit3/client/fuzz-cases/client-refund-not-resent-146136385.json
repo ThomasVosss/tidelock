@@ -1,0 +1,105 @@
+{
+ "kind": "refund-not-resent",
+ "run": {
+  "seed": 146136385,
+  "side": "buy",
+  "token": "native",
+  "nRelays": 2,
+  "faultRate": 0,
+  "minConf": 1,
+  "manualSell": false,
+  "manualIce": false,
+  "secret": "70f04de769f2c439c0bee01cd4455be987e4c98e6f6063277378d96ae7b3bb1e",
+  "reqId": "ce384f98dffcfeade58d07e476b5b04bcf1dbba06e926b13969bf1388669eeef",
+  "quoteId": "621056e1a0febe182dedab408e8178837ea3d6ac3b77460efdbb73930dcdd85c",
+  "boardSeed": "0ced2492fcaf10dfc5b0490ef98b50be0ab97206ae8e7a607cfb43e754eca351",
+  "resolverBoard": "fc3dfc32ec0a62d47bef478a8c4cad5c7b01ee72605df76af08de6caec7adfc1",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "boundary": "ulockExpiry",
+     "off": -3
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": false
+   },
+   {
+    "i": 1,
+    "time": {
+     "dt": 95
+    },
+    "blockRate": 1,
+    "lag": null,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "expGone",
+      "expOff": -161
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "evm",
+    "manualIce": false,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": "after",
+    "checkPub": false,
+    "reload": false
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 24
+    },
+    "blockRate": 0.5,
+    "lag": null,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": false
+   }
+  ]
+ }
+}

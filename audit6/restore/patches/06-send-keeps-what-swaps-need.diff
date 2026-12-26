@@ -1,0 +1,42 @@
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -307,13 +307,26 @@
+   return { to, amount };
+ }
+ 
+-/** Fills in the whole balance less the transfer fee. */
++/**
++ * What the unfinished swaps of this key still need from it. A purchase whose secret is out must
++ * claim its ROOT FROM this key, again until it lands: nothing is sent while one is open. Every other
++ * unfinished swap keeps two fees here (its claim or its refund, and one resend).
++ */
++function keyDuties(fee) {
++  const open = Object.values(swaps()).filter((r) => r.quote && r.iceMode === "key" && r.request?.userIce === testKey.key.address && !["completed", "refunded", "no_quote"].includes(r.state));
++  const mustClaim = open.filter((r) => r.side === "buy" && !secretStillPrivate(r));
++  if (mustClaim.length) throw new Error("A purchase made with this key still has to claim its ROOT, and the claim fee is paid from this key: finish that swap first.");
++  return BigInt(open.length) * 2n * (fee ?? 0n);
++}
++
++/** Fills in the whole balance less the transfer fee and what the swaps of this key still need. */
+ async function sendMax() {
+   const { to } = sendTerms(false);
+   const bal = await ice.balance(testKey.key.address);
+   const fee = (await keySigner({ ...testKey, ice, iceAll }).transferFee({ to, amount: bal })) ?? 0n;
+-  if (bal <= fee) throw new Error("Nothing to send: the balance does not cover the fee.");
+-  $("send-amount").value = formatUnits(bal - fee, 18, 18);
++  const reserve = keyDuties(fee);
++  if (bal <= fee + reserve) throw new Error(`Nothing to send: the balance does not cover the fee${reserve ? ` and the ${rootFmt(reserve)} kept for the fees of this key's unfinished swaps` : ""}.`);
++  $("send-amount").value = formatUnits(bal - fee - reserve, 18, 18);
+ }
+ 
+ /** Sends ROOT from the test key to an address the user typed, after a check of balance and fee and a confirmation. */
+@@ -331,7 +344,8 @@
+   const { to, amount } = sendTerms();
+   const signer = keySigner({ ...testKey, ice, iceAll });
+   const [bal, fee] = await Promise.all([ice.balance(testKey.key.address), signer.transferFee({ to, amount })]);
+-  if (amount + (fee ?? 0n) > bal) throw new Error(`Not enough ROOT: the balance is ${rootFmt(bal)}${fee != null ? ` and the fee ${rootFmt(fee)}` : ""}. Use "max".`);
++  const reserve = keyDuties(fee);
++  if (amount + (fee ?? 0n) + reserve > bal) throw new Error(`Not enough ROOT: the balance is ${rootFmt(bal)}${fee != null ? ` and the fee ${rootFmt(fee)}` : ""}${reserve ? `, and ${rootFmt(reserve)} stays for the fees of this key's unfinished swaps` : ""}. Use "max".`);
+   if (!window.confirm(`Send ${rootFmt(amount)} to\n${to}\n${fee != null ? `Network fee: ${rootFmt(fee)}\n` : ""}A transfer cannot be undone.`)) return hint("Not sent.", "send-hint");
+   hint("Sending…", "send-hint");
+   const id = await signer.transfer({ to, amount });

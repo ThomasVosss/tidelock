@@ -1,0 +1,70 @@
+diff --git a/scripts/build-web.mjs b/scripts/build-web.mjs
+index 7641dfe..bb798c6 100644
+--- a/scripts/build-web.mjs
++++ b/scripts/build-web.mjs
+@@ -13,6 +13,10 @@ const out = process.argv[3] ?? `${root}web/dist`;
+ const config = JSON.parse(readFileSync(configPath, "utf8"));
+ if (/^0x0{40}$/i.test(config.evm.escrow)) console.warn("warning: config.evm.escrow is not set yet (deploy the escrow first)");
+ 
++// The page refuses any config.json but this one: its SHA-256 is built into app.js.
++const configText = JSON.stringify(config, null, 2);
++const configSha256 = createHash("sha256").update(configText).digest("hex");
++
+ rmSync(out, { recursive: true, force: true });
+ mkdirSync(out, { recursive: true });
+ await build({
+@@ -23,6 +27,7 @@ await build({
+   target: ["es2022"],
+   outfile: `${out}/app.js`,
+   legalComments: "eof",
++  define: { __TIDELOCK_CONFIG_SHA256__: JSON.stringify(configSha256) },
+ });
+ // The page may connect only to the hosts its configuration names (and the free screening service it
+ // offers): a script that ever ran in the page could not send anything elsewhere.
+@@ -43,7 +48,7 @@ if (!html.includes("connect-src *")) throw new Error("index.html: the CSP placeh
+ writeFileSync(`${out}/index.html`, html.replace("connect-src *", `connect-src 'self' ${origins.join(" ")}`));
+ copyFileSync(`${root}web/style.css`, `${out}/style.css`);
+ copyFileSync(`${root}src/iceroot/wasm/iceroot_sdk_ffi.wasm`, `${out}/iceroot_sdk_ffi.wasm`);
+-writeFileSync(`${out}/config.json`, JSON.stringify(config, null, 2));
++writeFileSync(`${out}/config.json`, configText);
+ // A checksum list of what is published, so anyone can compare an IPFS copy with a build of the source.
+ const files = ["index.html", "app.js", "style.css", "config.json", "iceroot_sdk_ffi.wasm"];
+ writeFileSync(`${out}/SHA256SUMS`, files.map((f) => `${createHash("sha256").update(readFileSync(`${out}/${f}`)).digest("hex")}  ${f}`).join("\n") + "\n");
+diff --git a/web/app.mjs b/web/app.mjs
+index 5f813ae..5986c08 100644
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -6,6 +6,7 @@ import { RelayPool } from "../src/board/nostr.mjs";
+ import { advance, createMarket, keySigner, manualSigner, requestQuotes, secretStillPrivate, takeQuote } from "../src/client/swap.mjs";
+ import { buildProvenance, buildReceipt, provenanceHtml, receiptPdf } from "../src/client/report.mjs";
+ import { IceRootApi, IndexerApi } from "../src/iceroot/api.mjs";
++import { ESCROW_ABI, NATIVE } from "../src/evm.mjs";
+ import { formatUnits, isIceAddress, parseUnits, quoteAmount } from "../src/protocol.mjs";
+ import { checkKeyBackup, checkSwapBackup, readBackup } from "../src/client/restore.mjs";
+ import { FREE_SOURCES, makeRiskChecker, parseRiskList, riskIndex } from "../src/risk.mjs";
+@@ -94,7 +95,14 @@ async function init() {
+   // Only at the root of an origin of its own: a gateway routes on a decoded, normalized path, so a
+   // list of shared-origin prefixes can always be bypassed (/%69pfs/, //ipfs/, other hosts).
+   if (!/^\/(index\.html)?$/.test(location.pathname)) throw new Error("open this page from its own origin (a subdomain gateway or its name), at its root, not from a path on a shared gateway");
+-  cfg = await (await fetch("config.json")).json();
++  // config.json decides where the money goes (the escrow, the tokens, the chains, every endpoint).
++  // The build puts its SHA-256 into this script, so the page runs only with the config it was built
++  // with: SHA256SUMS of app.js then covers both, and an edited or swapped config.json is refused.
++  const bytes = await (await fetch("config.json", { cache: "no-store" })).arrayBuffer();
++  const pinned = typeof __TIDELOCK_CONFIG_SHA256__ === "string" ? __TIDELOCK_CONFIG_SHA256__ : null;
++  const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
++  if (!pinned || got !== pinned) throw new Error("config.json is not the one this page was built with: this copy of the page has been changed. Do not use it; open the page from its published address.");
++  cfg = JSON.parse(new TextDecoder().decode(bytes));
+   $("network").hidden = false;
+   $("network").textContent = cfg.name;
+   $("foot-net").textContent = `${cfg.ice.name} · ${cfg.evm.name}`;
+@@ -112,6 +120,9 @@ async function init() {
+   // a plain transfer and keep it for good.
+   const code = await readPub.getCode({ address: cfg.evm.escrow }).catch(() => null);
+   if (!code || code === "0x") throw new Error(`the escrow ${cfg.evm.escrow} is not a contract on ${cfg.evm.name}: check config.json`);
++  // ...and that contract must answer as the escrow does (a token or any other contract does not).
++  const native = await readPub.readContract({ address: cfg.evm.escrow, abi: ESCROW_ABI, functionName: "NATIVE" }).catch(() => null);
++  if (!native || native.toLowerCase() !== NATIVE.toLowerCase()) throw new Error(`the contract at ${cfg.evm.escrow} on ${cfg.evm.name} is not a Tidelock escrow: check config.json`);
+   m = createMarket(cfg, { pool, evmPub: readPub, ice, iceAll, risk: buildRisk() });
+   m.onChange(() => { renderIndicative(); renderBoardStatus(); });
+   setInterval(renderBoardStatus, 3000);

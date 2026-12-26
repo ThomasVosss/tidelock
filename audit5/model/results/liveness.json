@@ -1,0 +1,399 @@
+[
+ {
+  "id": "L1a",
+  "what": "SELL, both honest, delays 10 min, outage 1 h, downtime 1 h each, TAKE droppable",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "none",
+   "outageSec": 3600,
+   "downSec": 3600
+  },
+  "kind": "single",
+  "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=50-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=3600s outage=3600s stale=0blk relays=2(adv 0) r6",
+  "notes": [],
+  "states": 901242,
+  "subsumed": 179458,
+  "depth": 24,
+  "complete": true,
+  "ms": 39911,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 327772
+  },
+  "wallMs": 39911
+ },
+ {
+  "id": "L1b",
+  "what": "BUY, both honest, delays 10 min, outage 1 h, downtime 1 h each",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "none",
+   "outageSec": 3600,
+   "downSec": 3600
+  },
+  "kind": "single",
+  "config": "flow=buy adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=50-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=3600s outage=3600s stale=0blk relays=2(adv 0) r6",
+  "notes": [],
+  "states": 713651,
+  "subsumed": 171549,
+  "depth": 79,
+  "complete": true,
+  "ms": 24849,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 157729
+  },
+  "wallMs": 24849
+ },
+ {
+  "id": "L1c",
+  "what": "SELL, both honest: censorship of IceRoot transactions",
+  "base": {
+   "flow": "sell",
+   "adversary": "none",
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "param": "iceCensSec",
+  "max": 72,
+  "target": [
+   "L1-mixed",
+   "L1-stuck"
+  ],
+  "kind": "bound",
+  "Q": 600,
+  "holdsUpTo": 25800,
+  "firstViolation": 26400,
+  "statesTotal": 19792,
+  "probes": [
+   {
+    "seconds": 0,
+    "states": 28,
+    "ms": 1,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 43200,
+    "states": 2818,
+    "ms": 125,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-mixed"
+    ],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 43200s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 21600,
+    "states": 1828,
+    "ms": 33,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 21600s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 32400,
+    "states": 2782,
+    "ms": 31,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-mixed"
+    ],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 32400s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 27000,
+    "states": 2702,
+    "ms": 27,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-mixed"
+    ],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 27000s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 24000,
+    "states": 2188,
+    "ms": 20,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 24000s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 25200,
+    "states": 2380,
+    "ms": 23,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 25200s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 25800,
+    "states": 2479,
+    "ms": 24,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 25800s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 26400,
+    "states": 2587,
+    "ms": 23,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-mixed"
+    ],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 26400s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   }
+  ],
+  "counterexample": {
+   "L1-mixed": {
+    "count": 1,
+    "trace": "  init: user locks ROOT, expiry tip+144u, lag 4u\n      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: refund step | resolver: funds: token lock, expiry now+18t\n      => t=2 (0.33 h) ROOT open expiry tip+138u fin=tip-4u; tokens pending expiry now+18t; pending eP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}\n  ice +3u fin lazy; eP in block: token lock made | user: refund step\n      => t=3 (0.50 h) ROOT open expiry tip+135u fin=tip-4u; tokens open expiry now+17t; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}\n  ice +3u fin lazy | user: claims the tokens (secret out)\n      => t=4 (0.67 h) ROOT open expiry tip+132u fin=tip-4u; tokens open expiry now+16t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}\n  ice +3u fin lazy; ecP in block: tokens claimed | user: paid; waits | resolver: claims the ROOT\n      => t=5 (0.83 h) ROOT open expiry tip+129u fin=tip-4u; tokens claimed expiry now+15t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:44 evmCens:0}\n  ice +3u fin lazy; icP censored | user: paid; waits | resolver: resends the ROOT claim\n      => t=6 (1.00 h) ROOT open expiry tip+126u fin=tip-4u; tokens claimed expiry now+14t; pending icP:1; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:43 evmCens:0}\n    ... the same 43 more tick(s) ...\n  ice +3u fin lazy; icP in block: ROOT claim refused | user: paid; refunds own ROOT too | resolver: resends the ROOT claim\n      => t=50 (8.33 h) ROOT open expiry tip-6u fin=tip-4u; tokens claimed expiry now-2t; pending icP:0 irP:0; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; icP in block: ROOT claim refused; irP in block: ROOT refunded | user: paid; waits\n      => t=51 (8.50 h) ROOT refunded expiry tip-9u fin=tip-4u; tokens claimed expiry now-2t; user{secretOut:1 term:0} resolver{done:0 lock:1 claim:1} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 52
+   }
+  },
+  "wallMs": 311
+ },
+ {
+  "id": "L1d",
+  "what": "BUY, both honest: censorship of IceRoot transactions",
+  "base": {
+   "flow": "buy",
+   "adversary": "none",
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "param": "iceCensSec",
+  "max": 72,
+  "target": [
+   "L1-mixed",
+   "L1-stuck"
+  ],
+  "kind": "bound",
+  "Q": 600,
+  "holdsUpTo": 43200,
+  "firstViolation": null,
+  "statesTotal": 14513,
+  "probes": [
+   {
+    "seconds": 0,
+    "states": 41,
+    "ms": 2,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 43200,
+    "states": 14472,
+    "ms": 396,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 43200s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   }
+  ],
+  "counterexample": null,
+  "wallMs": 399
+ },
+ {
+  "id": "L1e",
+  "what": "BUY, both honest: IceRoot stall",
+  "base": {
+   "flow": "buy",
+   "adversary": "none",
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "param": "stallSec",
+  "max": 96,
+  "target": [
+   "L1-mixed",
+   "L1-stuck"
+  ],
+  "kind": "bound",
+  "Q": 600,
+  "holdsUpTo": 39000,
+  "firstViolation": 39600,
+  "statesTotal": 151791,
+  "probes": [
+   {
+    "seconds": 0,
+    "states": 41,
+    "ms": 0,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 57600,
+    "states": 65715,
+    "ms": 472,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-mixed",
+     "L1-stuck"
+    ],
+    "config": "flow=buy adv=none profile=default Q=600s stall=57600s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 28800,
+    "states": 3459,
+    "ms": 33,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=28800s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 43200,
+    "states": 29469,
+    "ms": 208,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-mixed",
+     "L1-stuck"
+    ],
+    "config": "flow=buy adv=none profile=default Q=600s stall=43200s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 36000,
+    "states": 4311,
+    "ms": 45,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=36000s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 39600,
+    "states": 35011,
+    "ms": 270,
+    "complete": true,
+    "stoppedEarly": true,
+    "violated": [
+     "L1-stuck"
+    ],
+    "config": "flow=buy adv=none profile=default Q=600s stall=39600s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 37800,
+    "states": 4524,
+    "ms": 53,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=37800s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 38400,
+    "states": 4595,
+    "ms": 53,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=38400s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 39000,
+    "states": 4666,
+    "ms": 53,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=buy adv=none profile=default Q=600s stall=39000s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   }
+  ],
+  "counterexample": {
+   "L1-stuck": {
+    "count": 1,
+    "trace": "  init: user locks tokens, expiry now+72t, lag 4u\n      => t=0 (0.00 h) ROOT none; tokens open expiry now+72t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy | user: waits | resolver: funds: ROOT lock, expiry tip+54u\n      => t=1 (0.17 h) ROOT pending expiry tip+54u fin=tip-4u; tokens open expiry now+71t; pending rP:0; user{secretOut:0 term:0} resolver{done:0 lock:1 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; rP in block: ROOT lock made | user: waits | resolver: its ROOT lock is on chain\n      => t=2 (0.33 h) ROOT open expiry tip+51u fin=tip-4u; tokens open expiry now+70t; user{secretOut:0 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... 1 tick(s) with nothing but blocks ...\n  ice +3u fin lazy | user: claims the ROOT (secret out)\n      => t=4 (0.67 h) ROOT open expiry tip+45u fin=tip-4u; tokens open expiry now+68t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:66 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +0u (stall) fin lazy | user: resends the ROOT claim\n      => t=5 (0.83 h) ROOT open expiry tip+45u fin=tip-4u; tokens open expiry now+67t; pending icP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:65 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 65 more tick(s) ...\n  ice +3u fin lazy; icP in block: ROOT claimed | user: claimed (agreed), waiting for finality | resolver: claims the tokens\n      => t=71 (11.83 h) ROOT claimed expiry tip+42u fin=tip-4u; tokens open expiry now+1t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; ecP in block: token claim reverted | user: claimed (agreed), waiting for finality | resolver: claims the tokens\n      => t=72 (12.00 h) ROOT claimed expiry tip+39u fin=tip-4u; tokens open expiry now+0t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; ecP in block: token claim reverted | user: completed (agreed) | resolver: claims the tokens\n      => t=73 (12.17 h) ROOT claimed expiry tip+36u fin=tip-4u; tokens open expiry now-1t; pending ecP:0; user{secretOut:1 term:1} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n  ice +3u fin lazy; ecP in block: token claim reverted | resolver: claims the tokens\n      => t=74 (12.33 h) ROOT claimed expiry tip+33u fin=tip-4u; tokens open expiry now-2t; pending ecP:0; user{secretOut:1 term:1} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}\n    ... the same 137 more tick(s) ...\n  ice +3u fin lazy; ecP in block: token claim reverted | resolver: claims the tokens\n      => t=212 (35.33 h) ROOT claimed expiry tip-207u fin=tip-4u; tokens open expiry now-2t; pending ecP:0; user{secretOut:1 term:1} resolver{done:0 lock:2 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}",
+    "steps": 213
+   }
+  },
+  "wallMs": 1187
+ },
+ {
+  "id": "L1f",
+  "what": "SELL, both honest: Ethereum censorship",
+  "base": {
+   "flow": "sell",
+   "adversary": "none",
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "param": "evmCensSec",
+  "max": 36,
+  "target": [
+   "L1-mixed",
+   "L1-stuck"
+  ],
+  "kind": "bound",
+  "Q": 600,
+  "holdsUpTo": 21600,
+  "firstViolation": null,
+  "statesTotal": 53039,
+  "probes": [
+   {
+    "seconds": 0,
+    "states": 28,
+    "ms": 0,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   },
+   {
+    "seconds": 21600,
+    "states": 53011,
+    "ms": 581,
+    "complete": true,
+    "stoppedEarly": false,
+    "violated": [],
+    "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 21600s) down=0s outage=0s stale=0blk relays=2(adv 0) r6"
+   }
+  ],
+  "counterexample": null,
+  "wallMs": 581
+ },
+ {
+  "id": "L1g",
+  "what": "SELL, both honest: first lock lands 10 min after the quote",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "none",
+   "firstLockDelaySec": 600
+  },
+  "kind": "single",
+  "config": "flow=sell adv=none profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=50-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 0) r6 firstLockLate",
+  "notes": [],
+  "states": 4202,
+  "subsumed": 0,
+  "depth": 75,
+  "complete": true,
+  "ms": 75,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 302
+  },
+  "wallMs": 76
+ }
+]

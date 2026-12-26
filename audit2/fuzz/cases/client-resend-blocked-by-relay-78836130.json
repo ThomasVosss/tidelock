@@ -1,0 +1,158 @@
+{
+ "kind": "resend-blocked-by-relay",
+ "run": {
+  "seed": 78836130,
+  "side": "sell",
+  "token": "usdc",
+  "nRelays": 3,
+  "faultRate": 0.15,
+  "minConf": 1,
+  "manualSell": false,
+  "manualIce": false,
+  "secret": "8b4b0c36b76d2e22c2a2d4234c26f70333fa9f35ebc132995e7ea2dd2365d526",
+  "reqId": "2122dc9e5be131792546212828ca401242fb2502828d7fae04c78f8472192143",
+  "quoteId": "d0534dec54b7283e14c07cb7852276be1b69c063206e46f5df0c10cccc9ab8f0",
+  "boardSeed": "50703a645195eafe669a9e3579d8a5ec1d9d1426e50f0be41fc087e8d0fedcfc",
+  "resolverBoard": "374cd54fda6d7039018a9db0a6175ec2ac2fba42e719b00f5f12eb9eb15e8755",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 1348
+    },
+    "blockRate": 1,
+    "lag": 19,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "honest",
+      "expOff": -55
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "lie",
+      "target": "lock",
+      "lockRef": "user",
+      "field": "recipient",
+      "value": "tice1w35h6aqrxfv0j4cm7py82dsnkeulz9gtw35h6aqrxfv0j4cm7py82dsnke"
+     },
+     {
+      "kind": "stale",
+      "back": 6,
+      "freshTs": true
+     }
+    ],
+    "act": "evm",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": true,
+    "iceThrow": null,
+    "checkPub": false,
+    "reload": true
+   },
+   {
+    "i": 1,
+    "time": {
+     "dt": 74
+    },
+    "blockRate": 0.5,
+    "lag": 230,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "expEdge",
+      "expOff": -27
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": false
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 114
+    },
+    "blockRate": 0,
+    "lag": null,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "stale",
+      "back": 2,
+      "freshTs": false
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "ice",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": "after",
+    "checkPub": true,
+    "reload": true
+   },
+   {
+    "i": 3,
+    "time": {
+     "dt": 18
+    },
+    "blockRate": 1,
+    "lag": 293,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "stale",
+      "back": 6,
+      "freshTs": false
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": "after",
+    "checkPub": false,
+    "reload": false
+   }
+  ]
+ }
+}

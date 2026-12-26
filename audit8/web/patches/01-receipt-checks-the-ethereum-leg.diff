@@ -1,0 +1,113 @@
+diff --git a/src/client/report.mjs b/src/client/report.mjs
+index 42dbdb6..e9e88b8 100644
+--- a/src/client/report.mjs
++++ b/src/client/report.mjs
+@@ -5,8 +5,9 @@
+ //
+ // A receipt shows both locks of the swap and the one fact that ties them together: the same SHA-256
+ // hash lock, opened by the same secret. Anyone can check it on the two public chains.
++import { sha256 } from "viem";
+ import { ESCROW_ABI, readEvmLock } from "../evm.mjs";
+-import { formatUnits, orderOf, strip0x, with0x } from "../protocol.mjs";
++import { formatUnits, orderOf, sameEvm, strip0x, with0x } from "../protocol.mjs";
+ 
+ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+ const iso = (sec) => (sec ? new Date(sec * 1000).toISOString().replace(".000Z", "Z") : "");
+@@ -38,9 +39,33 @@ export async function buildReceipt(m, rec, { token, links = {}, network = {} })
+   ]);
+   // The IceRoot lock must be this swap's: between the two parties, the order's amount, its hash lock.
+   const [iceFrom, iceTo] = rec.side === "sell" ? [o.userIce, o.resolverIce] : [o.resolverIce, o.userIce];
+-  if (iceLock && (iceLock.sender !== iceFrom || iceLock.recipient !== iceTo || BigInt(iceLock.amount) !== BigInt(o.rootAmount) || strip0x(String(iceLock.hashLock)).toLowerCase() !== o.hashLock || !["open", "claimed", "refunded"].includes(iceLock.state))) iceLock = null;
++  // The record is only this device's notes (its holder can edit them): every figure the receipt
++  // states must be read back from a lock on chain that carries it. A lock that does not carry the
++  // order's terms is not a leg of this swap and is left out, and the receipt says what is missing.
++  const problems = [];
++  const hashLock = strip0x(String(o.hashLock));
++  if (iceLock && (iceLock.sender !== iceFrom || iceLock.recipient !== iceTo || BigInt(iceLock.amount) !== BigInt(o.rootAmount) || strip0x(String(iceLock.hashLock)) !== hashLock || !["open", "claimed", "refunded"].includes(iceLock.state))) {
++    iceLock = null;
++    problems.push("the IceRoot lock named by this swap does not carry its terms");
++  }
++  // The Ethereum lock likewise: from the payer to the payee of the order, its token and amount, its
++  // hash lock, on this page's escrow (never the escrow the record names).
++  const [evmFrom, evmTo] = rec.side === "sell" ? [o.resolverEvm, o.userEvm] : [o.userEvm, o.resolverEvm];
++  if (evmLock && (!sameEvm(evmLock.sender, evmFrom) || !sameEvm(evmLock.recipient, evmTo) || !sameEvm(evmLock.token, o.token) || BigInt(evmLock.amount) !== BigInt(o.tokenAmount) || strip0x(String(evmLock.hashLock)) !== hashLock)) {
++    evmLock = null;
++    locked = claimed = refunded = null;
++    problems.push("the Ethereum lock named by this swap does not carry its terms");
++  }
++  if (!sameEvm(o.escrow, m.market.escrow)) problems.push("the swap names another escrow contract than this page's");
++  if (sameEvm(o.userEvm, o.resolverEvm) || o.userIce === o.resolverIce) problems.push("both sides of the swap are the same address");
++  if (iceLockId && !iceLock && !problems.some((x) => x.startsWith("the IceRoot"))) problems.push("the IceRoot lock was not found");
++  if (evmLockId && !evmLock && !problems.some((x) => x.startsWith("the Ethereum"))) problems.push("the Ethereum lock was not found");
++  // The secret shown is the one that opens the hash lock, or none.
++  const opens = (x) => typeof x === "string" && /^(0x)?[0-9a-fA-F]{64}$/.test(x) && strip0x(sha256(with0x(x))) === hashLock;
+   const evmState = ["none", "open", "claimed", "refunded"][evmLock?.state ?? 0];
+-  const outcome = evmState === "claimed" && iceLock?.state === "claimed" ? "completed" : evmState === "refunded" || iceLock?.state === "refunded" ? "refunded" : "in progress";
++  const consistent = !problems.some((x) => /another escrow|same address/.test(x));
++  const outcome = !consistent ? "not verified" : evmState === "claimed" && iceLock?.state === "claimed" ? "completed" : evmState === "refunded" || iceLock?.state === "refunded" ? "refunded" : "in progress";
++  const revealed = [claimed?.args?.secret ? strip0x(claimed.args.secret) : null, iceLock?.secret ?? null].find(opens) ?? null;
+   const fill = (tpl, id) => (tpl ? tpl.replace("{id}", id) : null);
+   return {
+     kind: "swap receipt",
+@@ -50,8 +75,9 @@ export async function buildReceipt(m, rec, { token, links = {}, network = {} })
+     side: rec.side === "sell" ? "sold ROOT" : "bought ROOT",
+     swapId: rec.id,
+     hashLock: o.hashLock,
+-    secret: outcome === "completed" ? (claimed?.args?.secret ? strip0x(claimed.args.secret) : iceLock?.secret ?? null) : null,
+-    networks: { iceroot: network.iceName ?? "IceRoot", evm: network.evmName ?? `EVM chain ${o.evmChainId}`, evmChainId: o.evmChainId, escrow: o.escrow },
++    secret: outcome === "completed" ? revealed : null,
++    problems,
++    networks: { iceroot: network.iceName ?? "IceRoot", evm: network.evmName ?? `EVM chain ${o.evmChainId}`, evmChainId: o.evmChainId, escrow: m.market.escrow },
+     amounts: {
+       root: formatUnits(o.rootAmount, 18), rootUnits: o.rootAmount,
+       token: formatUnits(o.tokenAmount, token.decimals), tokenUnits: o.tokenAmount, tokenSymbol: token.symbol, tokenAddress: o.token,
+@@ -74,6 +100,12 @@ export async function buildReceipt(m, rec, { token, links = {}, network = {} })
+       : null,
+     quote: { signedBy: o.resolverEvm, validUntil: iso(rec.quote.validUntil), takenAt: iso(rec.lockedAt) },
+     proof: "Both locks carry the same SHA-256 hash lock. The claim of one revealed the secret that opened the other: the two transfers are one atomic exchange. Check both on the public explorers.",
++    verify: [
++      "This receipt is made by the account holder's own device and proves nothing by itself: only the two on-chain records below do.",
++      `On ${network.evmName ?? "Ethereum"}, the lock must be in the smart contract ${m.market.escrow}, and that must be the published Tidelock escrow for this network: a receipt that points to another contract proves nothing.`,
++      "The Ethereum lock's sender, recipient, token, amount and hash lock, and the IceRoot lock's sender, recipient, amount and hash lock, must equal the figures of this receipt.",
++      "Both hash locks must be the same, and the SHA-256 of the revealed secret must equal it. The two sides must be different addresses.",
++    ],
+     valuation: "Not included: add the value in your currency at the time of the swap from a price source of your choice.",
+   };
+ }
+@@ -243,7 +275,7 @@ export async function receiptPdf(r) {
+   doc.rect(0, doc.height - 118, doc.width, 118, { fill: SOFT });
+   doc.text(L, doc.height - 62, "Swap receipt", { font: "bold", size: 22 });
+   doc.text(L, doc.height - 84, sold ? `Sale of ${a.root} ROOT for ${a.token} ${sym}` : `Purchase of ${a.root} ROOT for ${a.token} ${sym}`, { size: 12, color: DIM });
+-  const badge = done ? "COMPLETED" : back ? "REFUNDED" : "IN PROGRESS";
++  const badge = done ? "COMPLETED" : back ? "REFUNDED" : r.outcome === "not verified" ? "NOT VERIFIED" : "IN PROGRESS";
+   const bw = textWidth(badge, "bold", 9.5) + 20;
+   doc.rect(L + Wd - bw, doc.height - 70, bw, 22, { fill: done ? GOOD : back ? WARN : DIM });
+   doc.text(L + Wd - bw + 10, doc.height - 62.5, badge, { font: "bold", size: 9.5, color: "#ffffff" });
+@@ -258,14 +290,17 @@ export async function receiptPdf(r) {
+     ? `On ${humanDate(when)}, the holder of the addresses listed in this receipt exchanged ${giveSide} for ${getSide}, at a price of ${a.pricePerRoot} ${sym} per ROOT.`
+     : back
+       ? `An exchange of ${giveSide} for ${getSide} was started but did not complete. The funds that had been locked went back to their owner; nothing was exchanged.`
+-      : `An exchange of ${giveSide} for ${getSide} has been started and is not complete yet.`, { size: 10.5 });
++      : r.outcome === "not verified"
++        ? `This swap could not be confirmed on chain: ${(r.problems ?? []).join("; ")}. Do not rely on the figures below.`
++        : `An exchange of ${giveSide} for ${getSide} has been started and is not complete yet.`, { size: 10.5 });
++  if (r.problems?.length && r.outcome !== "not verified") { doc.gap(5); doc.para(`Not confirmed on chain: ${r.problems.join("; ")}.`, { size: 10, color: WARN }); }
+   doc.gap(5);
+   doc.para("The exchange was made directly between the two parties through public smart contracts on two blockchains. No exchange, bank, broker or other intermediary held the funds at any time: either both transfers happened, or neither did. Both transfers are recorded on public blockchains and anyone can check them with the references below.", { size: 10, color: "#333333" });
+ 
+   // Key figures
+   heading("Key figures");
+   table([
+-    ["Status", done ? "Completed" : back ? "Refunded (no exchange)" : "In progress", { bold: true, color: done ? GOOD : back ? WARN : INK }],
++    ["Status", done ? "Completed" : back ? "Refunded (no exchange)" : r.outcome === "not verified" ? "Not verified on chain" : "In progress", { bold: true, color: done ? GOOD : back ? WARN : INK }],
+     ["Operation", sold ? "Sale of ROOT" : "Purchase of ROOT"],
+     [sold ? "Amount sold" : "Amount bought", `${a.root} ROOT`, { bold: true }],
+     [sold ? "Amount received" : "Amount paid", `${a.token} ${sym}`, { bold: true }],
+@@ -297,6 +332,7 @@ export async function receiptPdf(r) {
+     [`Open the Ethereum transaction below in a block explorer (for example Etherscan). It shows ${a.token} ${sym} ${sold ? `sent to your Ethereum address ${r.you.evm}` : `sent from your Ethereum address ${r.you.evm} into the smart contract`}.`, evmTx, evmTxLink],
+     [`Look up the IceRoot lock below on the IceRoot network. It shows ${a.root} ROOT ${sold ? "moving from your IceRoot address to the counterparty" : "moving from the counterparty to your IceRoot address"}, with state "${ice?.state ?? "unknown"}".`, ice?.lockId, ice?.link],
+     ["Both records carry the same code, called the hash lock. Whoever claimed one side had to publish a secret, and the SHA-256 of that secret equals the hash lock. That is the proof that the two transfers are one single exchange: neither could happen without the other.", r.hashLock, null],
++    [`The Ethereum record must be a lock in the smart contract below, and that contract must be the published Tidelock escrow for ${r.networks.evm}. Its sender, recipient, amount and hash lock, and those of the IceRoot record, must be exactly the figures of this receipt, and the two sides must be different addresses. This document is made by the account holder's own device: if any of this does not check out on chain, it proves nothing.`, r.networks.escrow, null],
+   ];
+   steps.forEach(([txt, ref, uri], i) => {
+     doc.need(70).gap(12);

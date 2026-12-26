@@ -1,0 +1,210 @@
+[
+ {
+  "id": "P1",
+  "what": "R1 with patches: BUY, user runs 1 of the resolver's 2 relays",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) PATCHED",
+  "notes": [],
+  "states": 54012,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 656,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 19706
+  },
+  "wallMs": 657
+ },
+ {
+  "id": "P1f",
+  "what": "R1 with patches, the user's relay listed first",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) PATCHED",
+  "notes": [],
+  "states": 69983,
+  "subsumed": 0,
+  "depth": 146,
+  "complete": true,
+  "ms": 1225,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 19706
+  },
+  "wallMs": 1226
+ },
+ {
+  "id": "P3",
+  "what": "R3 with patches: SELL, 1 of 2 relays, honest relays out for one tick",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "outageSec": 600,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=600s stale=0blk relays=2(adv 1, listed last) PATCHED",
+  "notes": [],
+  "states": 434443,
+  "subsumed": 5076,
+  "depth": 111,
+  "complete": true,
+  "ms": 8395,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 167913
+  },
+  "wallMs": 8399
+ },
+ {
+  "id": "P4",
+  "what": "R4 with patches: BUY, 1 of 2 relays, honest relays out for one tick",
+  "cfg": {
+   "flow": "buy",
+   "adversary": "user",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "outageSec": 600,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=buy adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=600s stale=0blk relays=2(adv 1, listed last) PATCHED",
+  "notes": [],
+  "states": 142671,
+  "subsumed": 6270,
+  "depth": 147,
+  "complete": true,
+  "ms": 2057,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 38485
+  },
+  "wallMs": 2059
+ },
+ {
+  "id": "P5",
+  "what": "R5 with patches: SELL, resolver runs 1 of the user's 2 relays",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": false
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed last) PATCHED",
+  "notes": [],
+  "states": 327444,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 3530,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 150311
+  },
+  "wallMs": 3530
+ },
+ {
+  "id": "P5f",
+  "what": "R5 with patches, the resolver's relay listed first",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "resolver",
+   "relays": {
+    "k": 2,
+    "adv": 1,
+    "advFirst": true
+   },
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=resolver profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=0blk relays=2(adv 1, listed first) PATCHED",
+  "notes": [],
+  "states": 546607,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 15457,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 213617
+  },
+  "wallMs": 15459
+ },
+ {
+  "id": "P10",
+  "what": "R10 with patches: SELL, honest relay status 15 blocks stale",
+  "cfg": {
+   "flow": "sell",
+   "adversary": "user",
+   "staleBlocks": 15,
+   "patched": true,
+   "lagMinBlocks": 100,
+   "lagMaxBlocks": 90
+  },
+  "kind": "single",
+  "config": "flow=sell adv=user profile=default Q=600s stall=0s finStall=0s slow=8-12s lag=100-100blk iceDelay=600s(+cens 0s) evmDelay=600s(+cens 0s) down=0s outage=0s stale=25blk relays=2(adv 0) PATCHED",
+  "notes": [],
+  "states": 12154,
+  "subsumed": 0,
+  "depth": 110,
+  "complete": true,
+  "ms": 85,
+  "stoppedEarly": false,
+  "violations": {},
+  "outcomes": {
+   "ok": 1734
+  },
+  "wallMs": 87
+ }
+]

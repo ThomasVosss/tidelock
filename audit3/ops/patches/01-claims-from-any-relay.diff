@@ -1,0 +1,56 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -34,6 +34,20 @@
+   const iceLock = (id) => readLockAgreed(apis, id); // before locking: every relay must agree
+   const iceLockAny = (id) => readLockAny(apis, id); // for claims and refunds: any relay that answers
+   const iceSubmit = (bytes) => submitAll(apis, bytes);
++  // Claims and refunds are guarded by the chain itself: build them from the first relay that
++  // answers, not from apis[0] alone, so one relay down never stops the resolver taking its own.
++  const firstOk = async (fn) => {
++    let last;
++    for (const a of apis) {
++      try {
++        return await fn(a);
++      } catch (err) {
++        last = err;
++      }
++    }
++    throw last;
++  };
++  const claimContext = () => firstOk(async (a) => ({ acc: await a.account(iceKey.address), ctx: await a.buildContext() }));
+   const core = await loadCore();
+   if (config.ice.maxFee) core.maxFee = BigInt(config.ice.maxFee);
+   const network = readFileSync(config.ice.network, "utf8");
+@@ -481,8 +495,8 @@
+         if (!lock) return wait(o, e, "no relay shows the user's lock");
+         if (lock.state === "open") {
+           if (tip.height > iceClaimDeadline(lock, timing)) log(`sell ${o.id.slice(0, 8)}: late claim, height ${tip.height} past the aim ${iceClaimDeadline(lock, timing)}`);
+-          const acc = await ice.account(iceKey.address);
+-          const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
++          const { acc, ctx } = await claimContext();
++          const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, ctx, { lockId: e.userLock, secret: e.secret });
+           e.claimTx = signed.id;
+           e.claimSentAt = Date.now();
+           save();
+@@ -509,8 +523,8 @@
+       else if (seen?.state === "open" && Date.now() - (e.claimSentAt ?? 0) > 30_000) {
+         // Not in a block after a minute: the pool may have dropped it. A second claim of the same
+         // lock is harmless (the chain takes one), so sign it again with a fresh nonce.
+-        const acc = await ice.account(iceKey.address);
+-        const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.userLock, secret: e.secret });
++        const { acc, ctx } = await claimContext();
++        const signed = core.htlcClaim(chain, iceKey, acc.nextNonce, ctx, { lockId: e.userLock, secret: e.secret });
+         e.claimSentAt = Date.now();
+         await iceSubmit(signed.bytes).catch((err) => log(`resubmit: ${err.message}`));
+       }
+@@ -598,8 +612,8 @@
+         } else e.claimTx = `already ${userLock?.state}`;
+         save();
+       } else if (lock?.state === "open" && lock.expiryFinal && (!e.refundTx || Date.now() - (e.refundSentAt ?? 0) > 120_000)) {
+-        const acc = await ice.account(iceKey.address);
+-        const signed = core.htlcRefund(chain, iceKey, acc.nextNonce, await ice.buildContext(), { lockId: e.myLock });
++        const { acc, ctx } = await claimContext();
++        const signed = core.htlcRefund(chain, iceKey, acc.nextNonce, ctx, { lockId: e.myLock });
+         e.refundTx = signed.id;
+         e.refundSentAt = Date.now();
+         save();

@@ -1,0 +1,17 @@
+B7: SELL, adversarial resolver: censorship of the user's Ethereum claim
+property violated: S1-user
+smallest violating evmCensSec: 3000 s (holds at 2400 s)
+
+  init: user locks ROOT, expiry tip+144u, lag 4u
+      => t=0 (0.00 h) ROOT open expiry tip+144u fin=tip-4u; tokens none; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:5}
+  ice +3u fin lazy | user: refund step | adversary: locks tokens, expiry now+7t
+      => t=1 (0.17 h) ROOT open expiry tip+141u fin=tip-4u; tokens open expiry now+7t; user{secretOut:0 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:5}
+  ice +3u fin lazy | user: claims the tokens (secret out)
+      => t=2 (0.33 h) ROOT open expiry tip+138u fin=tip-4u; tokens open expiry now+6t; pending ecP:0; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:5}
+  ice +3u fin lazy; ecP censored | user: claim pending
+      => t=3 (0.50 h) ROOT open expiry tip+135u fin=tip-4u; tokens open expiry now+5t; pending ecP:1; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:4}
+    ... the same 3 more tick(s) ...
+  ice +3u fin lazy; ecP censored | user: claim pending | adversary: claims the ROOT with the secret
+      => t=7 (1.17 h) ROOT claimed expiry tip+123u fin=tip-4u; tokens open expiry now+1t; pending ecP:5; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}
+  ice +3u fin lazy; ecP in block: token claim reverted | user: refund step | adversary: refunds its tokens
+      => t=8 (1.33 h) ROOT claimed expiry tip+120u fin=tip-4u; tokens refunded expiry now+0t; user{secretOut:1 term:0} resolver{done:0 lock:0 claim:0} budgets{stall:0 finStall:0 out:0 iceCens:0 evmCens:0}

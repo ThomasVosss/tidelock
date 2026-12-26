@@ -1,0 +1,56 @@
+--- a/src/resolver/bot.mjs	2026-12-25 22:35:08.000000000 +0100
++++ b/src/resolver/bot.mjs	2026-12-25 22:40:56.074866017 +0100
+@@ -1036,15 +1036,21 @@
+       if (reads.length && reads.every((l) => l.state === "refunded")) continue;
+       const full = reads.find((l) => l.state === "claimed") ?? reads.find((l) => l.state === "open") ?? null;
+       const cands = (await theirLocks()).filter((x) => (named ? strip0x(x.args.lockId) === named : strip0x(x.args.hashLock) === h));
++      const follow = (ul, what) => add(h, {
++        request: { side: "buy", rootAmount: full ? full.amount.toString() : "0", userIce: full?.recipient ?? null, userEvm: ul.args.sender, token: ul.args.token },
++        quote: { tokenAmount: ul.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
++        userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: !!full,
++      }, what);
++      let followed = false;
+       for (const ul of cands) {
+         const u = await readEvmLock(evm.pub, escrow, ul.args.lockId);
+-        if (!u || u.state !== 1) continue; // already claimed (by us) or refunded: nothing left to do
+-        add(h, {
+-          request: { side: "buy", rootAmount: full ? full.amount.toString() : "0", userIce: full?.recipient ?? null, userEvm: ul.args.sender, token: ul.args.token },
+-          quote: { tokenAmount: ul.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
+-          userLock: strip0x(ul.args.lockId), myLock: lockId, onChain: !!full,
+-        }, full ? "a purchase" : "a purchase whose ROOT lock is not on chain yet");
++        if (!u || u.state !== 1) continue; // already claimed (by us) or refunded: nothing left to claim
++        follow(ul, full ? "a purchase" : "a purchase whose ROOT lock is not on chain yet");
++        followed = true;
+       }
++      // Nothing left to claim (the user took its own lock back, which its expiry allows only after
++      // ours), but our ROOT lock is still open: it is followed for its refund at expiry.
++      if (!followed && full?.state === "open" && cands.length) follow(cands[0], "a purchase whose ROOT lock only needs our refund");
+     }
+     // sales: our escrow locks, against the user's ROOT lock named in the journal (escrow locks made
+     // before sales were journaled: every open ROOT lock for us with that hash lock, from the listing)
+@@ -1074,6 +1080,7 @@
+         }
+         ids = byHash.get(h) ?? [];
+       }
++      let followed = false;
+       for (const id of ids) {
+         const full = (await lockAll(id)).find((r) => r.state === "open" && strip0x(r.hashLock) === h && r.recipient === iceKey.address);
+         if (!full) continue;
+@@ -1082,6 +1089,17 @@
+           quote: { tokenAmount: x.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
+           userLock: id, lockTx: x.transactionHash, myLock: strip0x(x.args.lockId),
+         }, "a sale");
++        followed = true;
++      }
++      // Our tokens still locked past their expiry and no open ROOT lock to claim (the user took it
++      // back): the user can no longer claim ours, so no secret can come from it; it is followed for
++      // its refund alone.
++      if (!followed && l.state === 1 && (await evmNow(evm.pub)) >= Number(l.expiry)) {
++        add(h, {
++          request: { side: "sell", rootAmount: "0", userIce: "", userEvm: x.args.recipient, token: x.args.token },
++          quote: { tokenAmount: x.args.amount.toString(), resolverIce: iceKey.address, resolverEvm: evm.account.address, validUntil: 0 },
++          userLock: `none-${strip0x(x.args.lockId)}`, lockTx: x.transactionHash, myLock: strip0x(x.args.lockId),
++        }, "a sale whose token lock only needs our refund");
+       }
+     }
+     save();

@@ -1,0 +1,19 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -422,6 +422,16 @@
+         return wait(o, e, check.reason);
+       }
+       if (!(await stillPriced(o, e))) return wait(o, e, "the price moved too far since the quote");
++      // The ROOT claim must be signable under the fee ceiling BEFORE the tokens are locked: the
++      // ceiling is met only at the claim, when it is too late to back out. The probe draft is
++      // signed and dropped, never submitted.
++      try {
++        const { acc, ctx } = await claimContext();
++        core.htlcClaim(chain, iceKey, acc.nextNonce, ctx, { lockId: e.userLock, secret: "00".repeat(32) });
++      } catch (err) {
++        if (/FeeTooHigh|FeeUnknown/.test(err.code ?? err.message)) return wait(o, e, `a claim could not be signed now (${err.message}): not locking`);
++        throw err;
++      }
+       if ((await tokenBalance(evm.pub, o.token, evm.account.address)) < BigInt(o.tokenAmount) + (isNative(o.token) ? 10n ** 15n : 0n)) return wait(o, e, "not enough inventory to lock now");
+       // Already locked for this hash lock (a state file restored from an older copy)? Then adopt it.
+       const prior = (await evm.pub.getContractEvents({ address: escrow, abi: ESCROW_ABI, eventName: "Locked", args: { sender: evm.account.address, recipient: o.userEvm }, fromBlock: BigInt(config.evm.fromBlock ?? 0) })).find((x) => strip0x(x.args.hashLock) === o.hashLock);

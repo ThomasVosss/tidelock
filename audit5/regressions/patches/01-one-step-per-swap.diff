@@ -1,0 +1,22 @@
+--- a/src/resolver/bot.mjs
++++ b/src/resolver/bot.mjs
+@@ -829,7 +829,19 @@
+     }));
+     save();
+   }
++  // A step that outlives stepTimeoutMs keeps running: the next tick must not start a second step of
++  // the same swap next to it (both would pass the checks and both would lock).
++  const inStep = new Set();
+   async function step(e) {
++    if (inStep.has(e)) return;
++    inStep.add(e);
++    try {
++      await stepOnce(e);
++    } finally {
++      inStep.delete(e);
++    }
++  }
++  async function stepOnce(e) {
+     {
+       if (e.done) return;
+       const o = { ...orderOf(e.request, e.quote) };

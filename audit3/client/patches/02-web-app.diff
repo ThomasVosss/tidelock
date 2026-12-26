@@ -1,0 +1,105 @@
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -13,7 +13,7 @@
+ const $ = (id) => document.getElementById(id);
+ const STORE = "tidelock/v1";
+ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(`${STORE}/${k}`)) ?? d; } catch { return d; } };
+-const keep = (k, v) => { try { localStorage.setItem(`${STORE}/${k}`, JSON.stringify(v)); } catch { /* private mode: backups are the only copy */ } };
++const keep = (k, v) => { try { localStorage.setItem(`${STORE}/${k}`, JSON.stringify(v)); return true; } catch { return false; } };
+ 
+ let cfg, m, pool, ice, iceAll, indexer, readPub;
+ let side = "sell";
+@@ -52,10 +52,28 @@
+   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+ }
+ const swaps = () => load("swaps", {});
++// Facts that only ever become true (or grow): a save never takes them back, whichever tab or copy
++// of the record writes last.
++function merge(prev, rec) {
++  if (!prev) return rec;
++  const out = { ...rec };
++  for (const k of ["secretSentBefore", "claimed"]) out[k] = !!(prev[k] || rec[k]);
++  out.claimAsks = Math.max(prev.claimAsks ?? 0, rec.claimAsks ?? 0) || undefined;
++  out.claimHashes = [...new Set([...(prev.claimHashes ?? []), ...(rec.claimHashes ?? [])])];
++  if (out.secretSentBefore || out.claimed) out.secretOut = true;
++  out.attemptQuote ??= prev.attemptQuote;
++  out.userLockTx ??= prev.userLockTx;
++  return out;
++}
++/** Saves the record, or throws: the page never moves funds on a record it could not save. */
+ function save(rec) {
+   const all = swaps();
+-  all[rec.id] = rec;
+-  keep("swaps", all);
++  const merged = merge(all[rec.id], rec);
++  Object.assign(rec, merged);
++  all[rec.id] = merged;
++  if (!keep("swaps", all)) {
++    throw new Error("This browser could not save the swap (storage full or disabled). Nothing was sent. Free some space for this site, or download the backup, and try again.");
++  }
+   renderHistory();
+ }
+ 
+@@ -67,7 +85,9 @@
+   // (every /ipfs/<cid>/ site there shares one origin). Open it from its own origin instead
+   // (a name such as <name>.eth.limo, or a subdomain gateway <cid>.ipfs.<gateway>).
+   if (window.top !== window.self) throw new Error("this page does not run inside a frame");
+-  if (/^\/(ipfs|ipns)\//.test(location.pathname)) throw new Error("open this page from its own origin (a subdomain gateway or its name), not from a path-style IPFS gateway");
++  // Only at the root of an origin of its own: a gateway routes on a decoded, normalized path, so a
++  // list of shared-origin prefixes can always be bypassed (/%69pfs/, //ipfs/, other hosts).
++  if (!/^\/(index\.html)?$/.test(location.pathname)) throw new Error("open this page from its own origin (a subdomain gateway or its name), at its root, not from a path on a shared gateway");
+   cfg = await (await fetch("config.json")).json();
+   $("network").hidden = false;
+   $("network").textContent = cfg.name;
+@@ -311,7 +331,7 @@
+     if (rec.side === "buy") await evmAct();
+     $("quotes-hint").textContent = rec.side === "buy" ? "Confirm in your wallet: first the approval (USDC only), then the lock." : iceMode === "key" ? "Locking your ROOT with the key in this tab…" : "";
+     save(rec); // the secret is on this device before anything is locked
+-    await takeQuote(m, rec, q, rec.side === "sell" ? { iceSigner: iceSigner() } : { evm: await evmAct() });
++    await takeQuote(m, rec, q, rec.side === "sell" ? { iceSigner: iceSigner(), persist: save } : { evm: await evmAct(), persist: save });
+     save(rec);
+     $("quotes").hidden = true;
+     openFlow(rec);
+@@ -324,14 +344,31 @@
+       btn.disabled = false;
+     }
+     $("quotes-hint").textContent = e.shortMessage ?? e.message;
+-    save(rec);
++    try { save(rec); } catch { /* the message above already says what failed */ }
+     if (rec.quote) openFlow(rec);
+   }
+ }
+ 
+ // ------------------------------------------------------------------ the swap on screen
+ 
+-function openFlow(rec) {
++let held = null; // the Web Lock this tab holds on the swap on screen: one tab drives a swap at a time
++async function holdSwap(id) {
++  if (!navigator.locks) return true;
++  held?.release();
++  return new Promise((ok) => {
++    navigator.locks.request(`tidelock-swap-${id}`, { ifAvailable: true }, (lock) => {
++      if (!lock) return ok(false);
++      return new Promise((release) => { held = { release }; ok(true); });
++    });
++  });
++}
++
++async function openFlow(rec) {
++  if (!(await holdSwap(rec.id))) {
++    hint("This swap is open in another tab of this page. Continue it there (or close that tab first).");
++    return;
++  }
++  rec = swaps()[rec.id] ? merge(swaps()[rec.id], rec) : rec; // the latest saved copy
+   current = rec;
+   $("swap").hidden = true;
+   $("quotes").hidden = true;
+@@ -344,6 +381,8 @@
+ 
+ function closeFlow() {
+   clearInterval(timer);
++  held?.release();
++  held = null;
+   current = null;
+   $("flow").hidden = true;
+   $("swap").hidden = false;

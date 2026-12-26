@@ -1,0 +1,83 @@
+diff --git a/src/client/report.mjs b/src/client/report.mjs
+index e9e88b8..54ae177 100644
+--- a/src/client/report.mjs
++++ b/src/client/report.mjs
+@@ -116,7 +116,14 @@ export async function buildReceipt(m, rec, { token, links = {}, network = {} })
+  * the swaps of this device that moved ROOT out to an EVM chain.
+  */
+ export async function buildProvenance({ indexer, address, swaps = [], from = null, to = null, links = {} }) {
+-  const rows = await indexer.received(address, { kinds: ["issue", "transfer", "reward", "donation", "time_lock_claim", "htlc_claim", "htlc_refund", "swap", "asset_create"] });
++  const raw = await indexer.received(address, { kinds: ["issue", "transfer", "reward", "donation", "time_lock_claim", "htlc_claim", "htlc_refund", "swap", "asset_create"] });
++  // A row the report cannot state as a fact (no valid time or amount) is left out and counted, never
++  // fatal: and the report says so, as it says when the indexer's list was cut.
++  const wellFormed = (r) => r && typeof r === "object" && Number.isFinite(r.timestamp) && !Number.isNaN(new Date(r.timestamp).getTime()) && typeof r.kind === "string" && /^[0-9]{1,78}$/.test(String(r.amount?.value ?? ""));
++  const rows = raw.filter(wellFormed);
++  const incomplete = [];
++  if (raw.truncated) incomplete.push(`the indexer returned only the newest ${raw.length} credits of this address: older credits are not in this report, and the totals count only those listed`);
++  if (rows.length < raw.length) incomplete.push(`${raw.length - rows.length} credit${raw.length - rows.length === 1 ? "" : "s"} the indexer returned could not be read and ${raw.length - rows.length === 1 ? "is" : "are"} left out`);
+   const within = rows.filter((r) => (!from || r.timestamp >= from) && (!to || r.timestamp <= to)).filter((r) => (r.amount?.currency?.metadata?.asset_id ?? "0".repeat(64)) === "0".repeat(64));
+   const totals = {};
+   for (const r of within) totals[r.kind] = (totals[r.kind] ?? 0n) + BigInt(r.amount.value);
+@@ -138,7 +145,9 @@ export async function buildProvenance({ indexer, address, swaps = [], from = nul
+       token: s.tokenInfo ? `${formatUnits(s.quote.tokenAmount, s.tokenInfo.decimals)} ${s.tokenInfo.symbol}` : s.quote.tokenAmount,
+       evmAddress: s.request.userEvm, userLock: s.userLock, resolverLock: s.resolverLock, claimTx: s.claimTx ?? null,
+     })),
++    incomplete,
+     note: "Kinds: issue = genesis allocation; reward and donation = validator income; transfer = received from another account; htlc_claim = received through a hash lock (a swap); htlc_refund = a lock that came back.",
++    verify: "This report is made on the address holder's own device from one public indexer, and proves nothing by itself. Each credit can be checked by its transaction id and block height on any IceRoot explorer or node. The list of swaps made from this device comes from this device's own records, not from a chain.",
+   };
+ }
+ 
+@@ -204,12 +213,14 @@ export function provenanceHtml(p) {
+   return page(`Provenance ${p.address.slice(0, 16)}`, `
+ <h1>Provenance of ROOT</h1>
+ <div class="note">Generated ${esc(p.generatedAt)} by ${esc(p.software)} from the IceRoot indexer's public data.</div>
++${p.incomplete?.length ? `<p class="note"><strong>Incomplete:</strong> ${p.incomplete.map(esc).join("; ")}.</p>` : ""}
+ <h2>Address</h2><table>${row("IceRoot address", esc(p.address), true)}${row("Period", `${esc(p.period.from ?? "start")} to ${esc(p.period.to ?? "now")}`)}</table>
+ <h2>Totals received, by origin</h2><table>${totals || row("Credits", "none in this period")}</table>
+ <h2>Every credit</h2>
+ <table><tr><th>Time (UTC)</th><th>Origin</th><th>ROOT</th><th>From</th><th>Transaction</th></tr>${credits}</table>
+ ${swaps ? `<h2>Swaps made from this device</h2><table><tr><th>Swap</th><th>Side</th><th>Amount</th><th>State</th><th>EVM address and claim</th></tr>${swaps}</table>` : ""}
+-<p class="note">${esc(p.note)}</p>`);
++<p class="note">${esc(p.note)}</p>
++${p.verify ? `<p class="note">${esc(p.verify)}</p>` : ""}`);
+ }
+ 
+ // ---- Printable receipt (PDF) ---------------------------------------------------------------
+diff --git a/src/iceroot/api.mjs b/src/iceroot/api.mjs
+index 45127b1..be79e0e 100644
+--- a/src/iceroot/api.mjs
++++ b/src/iceroot/api.mjs
+@@ -354,14 +354,18 @@ export class IndexerApi {
+   async received(address, { kinds = null, max = 2000, pageSize = 200 } = {}) {
+     const rows = [];
+     let offset = 0;
++    let more = false;
+     while (rows.length < max) {
+       const out = await this.#post("/account/received", {
+         network_identifier: await this.#network_(), account_identifier: { address }, ...(kinds ? { kinds } : {}), offset, limit: Math.min(pageSize, max - rows.length),
+       });
+       rows.push(...(out.rows ?? []));
+-      if (out.next_offset == null || !out.rows?.length) break;
++      more = out.next_offset != null && !!out.rows?.length;
++      if (!more) break;
+       offset = out.next_offset;
+     }
++    // Stopped at `max` with more to read: the caller must say the list is cut.
++    rows.truncated = more;
+     return rows;
+   }
+ }
+diff --git a/web/app.mjs b/web/app.mjs
+index b3ddac8..8111b1d 100644
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -722,7 +722,7 @@ async function provenance() {
+   const p = await buildProvenance({ indexer, address, swaps: Object.values(swaps()), from, to, links: cfg.links ?? {} });
+   download(`tidelock-provenance-${address.slice(0, 14)}.html`, provenanceHtml(p), "text/html");
+   download(`tidelock-provenance-${address.slice(0, 14)}.json`, JSON.stringify(p, null, 2));
+-  hint(`Done: ${p.credits.length} credits.`, "prov-hint");
++  hint(`Done: ${p.credits.length} credits.${p.incomplete?.length ? ` Incomplete: ${p.incomplete.join("; ")}.` : ""}`, "prov-hint");
+ }
+ 
+ // ------------------------------------------------------------------ history

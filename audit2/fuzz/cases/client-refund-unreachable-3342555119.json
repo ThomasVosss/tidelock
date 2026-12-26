@@ -1,0 +1,132 @@
+{
+ "kind": "refund-unreachable",
+ "run": {
+  "seed": 3342555119,
+  "side": "sell",
+  "token": "usdc",
+  "nRelays": 3,
+  "faultRate": 0.15,
+  "minConf": 3,
+  "manualSell": true,
+  "manualIce": false,
+  "secret": "507fe3cb606f10f34038a375a79386cb233e729a1ea8085063b1aaf6e22a7b17",
+  "reqId": "d5031a480f56965229c3ef6de1c71f11af21f683edfb0d69de3190703e85d356",
+  "quoteId": "7e79c1377f75873bfe8cf445801df54574a226af55f277fa486cbe6a8d2bc6ba",
+  "boardSeed": "09f42af61b5f169c0898d5d13890f98d505619d23736e5c69d75d59358cdd10f",
+  "resolverBoard": "d2b2f27eb817f019455cb34eded4ce543f18a0d905ce9f2256532de03e965b3e",
+  "steps": [
+   {
+    "i": 0,
+    "time": {
+     "dt": 1356
+    },
+    "blockRate": 1,
+    "lag": 58,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "hash",
+      "expOff": 118
+     },
+     {
+      "a": "locked",
+      "ref": "last",
+      "signer": "resolver"
+     },
+     {
+      "a": "userLockManual"
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "none",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": true
+   },
+   {
+    "i": 1,
+    "time": {
+     "boundary": "ulockExpiry",
+     "off": -1
+    },
+    "blockRate": 1,
+    "lag": 266,
+    "adv": [
+     {
+      "a": "rlock",
+      "variant": "hash",
+      "expOff": -136
+     }
+    ],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "lie",
+      "target": "status",
+      "field": "timestamp",
+      "value": "old"
+     },
+     {
+      "kind": "fail",
+      "how": "net"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": false,
+    "frontrun": false,
+    "iceDrop": false,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": true
+   },
+   {
+    "i": 2,
+    "time": {
+     "dt": 153
+    },
+    "blockRate": 1,
+    "lag": 18,
+    "adv": [],
+    "greedy": true,
+    "relays": [
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     },
+     {
+      "kind": "honest"
+     }
+    ],
+    "act": "full",
+    "manualIce": false,
+    "evmDrop": true,
+    "frontrun": false,
+    "iceDrop": true,
+    "iceThrow": null,
+    "checkPub": true,
+    "reload": false
+   }
+  ]
+ }
+}
