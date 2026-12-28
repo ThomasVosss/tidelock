@@ -1,5 +1,5 @@
 {
-  "name": "Mainnet \u00b7 Ethereum",
+  "name": "Mainnet · Ethereum",
   "ice": {
     "name": "IceRoot",
     "chainId": 0,
@@ -35,7 +35,8 @@
       }
     ],
     "requireSecondView": true,
-    "secondViewRpcUrl": "https://eth.llamarpc.com"
+    "secondViewRpcUrl": "https://eth.llamarpc.com",
+    "logLookbackBlocks": 9000
   },
   "board": {
     "relays": [

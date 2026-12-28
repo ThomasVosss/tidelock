@@ -184,7 +184,7 @@ async function startResolverLocked(config, env, held) {
   if (!evmKey) throw new Error("set RESOLVER_EVM_KEY or RESOLVER_EVM_KEY_FILE");
   if (!/^(0x)?[0-9a-fA-F]{64}$/.test(evmKey)) throw new Error("the Ethereum key must be 64 hex characters");
   evmKey = `0x${evmKey.replace(/^0x/, "")}`;
-  const evm = evmClients({ chainId: config.evm.chainId, rpcUrl: config.evm.rpcUrl, privateKey: evmKey });
+  const evm = evmClients({ chainId: config.evm.chainId, rpcUrl: config.evm.rpcUrl, privateKey: evmKey, logLookbackBlocks: config.evm.logLookbackBlocks ?? 0, logChunkBlocks: config.evm.logChunkBlocks ?? 0 });
   // Swaps are stepped several at a time, but the account has one nonce sequence: Ethereum writes go
   // out one at a time, so two steps never sign with the same nonce (one would be refused).
   const evmSend = (() => {

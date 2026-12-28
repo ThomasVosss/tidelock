@@ -47,6 +47,8 @@ In `config/resolver.json`, set a `name` and check each market:
   smallest unit. The gap between them is your spread.
 - `limits.minRoot` and `maxRoot`: the smallest and largest swap you quote.
 - `gasReserve`: ETH you never quote away, kept for gas.
+- `evm.logLookbackBlocks`: how far back the bot looks for escrow events (9,000 blocks, about 30 hours).
+  Free public nodes keep only recent history; keep it below what your node keeps.
 
 The board relays are public Nostr relays. Add any relay you run yourself
 (`node src/relay/server.mjs`); every resolver and every user should share at least one.

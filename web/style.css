@@ -131,7 +131,14 @@ button { font: inherit; }
 .check input { width: auto; }
 
 #history-list { list-style: none; margin: 8px 0 0; padding: 0; }
-#history-list li { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+#history-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+#history-list li .sub { display: block; font-size: 11px; color: var(--muted, #7d8ea3); margin-top: 2px; }
+#history-list li.active-swap { color: var(--text, #e6eef7); }
+#history-list li .status.need { color: var(--warn); font-weight: 600; }
+.history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.small { font-size: 12px; }
+#nav-swaps .count { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 5px; border-radius: 99px; background: var(--ice); color: #04121c; font-size: 11px; font-weight: 600; }
+.takeover { margin-left: 8px; }
 #history-list li:first-child { border-top: 0; }
 #history-list li:hover { color: var(--ice); }
 

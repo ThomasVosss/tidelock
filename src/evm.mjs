@@ -34,11 +34,37 @@ export function evmChain({ chainId, rpcUrl, name = `chain-${chainId}` }) {
   return { id: chainId, name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } };
 }
 
+/** Public nodes keep only recent event history, or answer event queries over a few blocks at a time.
+ *  This wraps a client so that every event query looks back at most `lookback` blocks from the tip (a swap
+ *  lives for hours, so recent history is all the protocol needs) and, if `chunk` is set, is split into ranges of
+ *  that many blocks. Nothing else about the client changes. */
+export function withLogWindow(pub, { lookback = 0, chunk = 0 } = {}) {
+  if (!lookback && !chunk) return pub;
+  const back = BigInt(lookback || 0), step = BigInt(chunk || 0);
+  const orig = pub.getContractEvents.bind(pub);
+  const getContractEvents = async (args = {}) => {
+    const tip = await pub.getBlockNumber();
+    const open = args.toBlock === undefined || args.toBlock === "latest";
+    const to = open ? tip : BigInt(args.toBlock);
+    let from = args.fromBlock === undefined || args.fromBlock === "earliest" ? 0n : BigInt(args.fromBlock);
+    if (back && to - from > back) from = to - back;
+    if (from > to) return orig(args);
+    if (!step || to - from < step) return orig({ ...args, fromBlock: from });
+    const out = [];
+    for (let a = from; a <= to; a += step) {
+      const b = a + step - 1n;
+      out.push(...(await orig({ ...args, fromBlock: a, toBlock: b >= to ? (open ? undefined : to) : b })));
+    }
+    return out;
+  };
+  return new Proxy(pub, { get: (t, k) => (k === "getContractEvents" ? getContractEvents : Reflect.get(t, k)) });
+}
+
 /** A read and write client for one key. The key never leaves this object. */
-export function evmClients({ chainId, rpcUrl, privateKey }) {
+export function evmClients({ chainId, rpcUrl, privateKey, logLookbackBlocks = 0, logChunkBlocks = 0 }) {
   const chain = evmChain({ chainId, rpcUrl });
   const transport = http(rpcUrl, { timeout: 20_000, retryCount: 2 });
-  const pub = createPublicClient({ chain, transport, pollingInterval: 1_000 });
+  const pub = withLogWindow(createPublicClient({ chain, transport, pollingInterval: 1_000 }), { lookback: logLookbackBlocks, chunk: logChunkBlocks });
   const account = privateKey ? privateKeyToAccount(privateKey) : null;
   const wallet = account ? createWalletClient({ chain, transport, account }) : null;
   return { chain, pub, wallet, account };

@@ -216,6 +216,11 @@ What the software now enforces, among the rest:
   wallet, or, on test networks only, signs with a key kept in the browser tab.
 - Public Nostr relays may limit or drop events of unknown kinds. A deployment should list several,
   including at least one relay run by the community for this board.
+- Free public Ethereum nodes keep only recent event history (about a day and a half on Sepolia's
+  public node), so the app and the resolver look back `evm.logLookbackBlocks` blocks (9,000 by default,
+  about 30 hours). A swap lives for hours, so this is enough; a receipt for a swap older than that needs
+  a node with full history in the config. `evm.logChunkBlocks` splits event queries for nodes that
+  answer only a few blocks at a time.
 - A finality stall on IceRoot delays claims; the safety windows cover hours of delay, not days.
 - A swap takes about as long as IceRoot finality, about 10 minutes on the test network: the
   resolver locks only once the user's lock is final.

@@ -17,6 +17,7 @@
         <span class="name">Tidelock</span>
       </div>
       <div class="top-right">
+        <button id="nav-swaps" class="ghost small" type="button" hidden>My swaps</button>
         <span id="network" class="pill" hidden></span>
         <button id="connect" class="ghost" type="button">Connect wallet</button>
       </div>
@@ -26,6 +27,12 @@
       <section class="hero">
         <h1>Move between ROOT and Ethereum.<br><span>No bridge. No custody. No operator.</span></h1>
         <p>One secret locks both sides of the swap. Either it completes on both chains, or each side goes back to its owner.</p>
+      </section>
+
+      <section id="history" class="card quiet" hidden>
+        <div class="history-head"><div class="eyebrow">My swaps on this device</div><span class="dim small" id="history-sum"></span></div>
+        <ul id="history-list"></ul>
+        <p class="hint" id="history-hint"></p>
       </section>
 
       <section id="swap" class="card">
@@ -100,11 +107,6 @@
         <ol class="steps" id="steps"></ol>
         <p class="status" id="flow-next"></p>
         <div class="actions" id="flow-tools"></div>
-      </section>
-
-      <section id="history" class="card quiet" hidden>
-        <div class="eyebrow">Your swaps on this device</div>
-        <ul id="history-list"></ul>
       </section>
 
       <details class="card quiet tools">

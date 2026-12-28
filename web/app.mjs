@@ -6,7 +6,7 @@ import { RelayPool } from "../src/board/nostr.mjs";
 import { advance, createMarket, keySigner, manualSigner, requestQuotes, secretStillPrivate, takeQuote } from "../src/client/swap.mjs";
 import { buildProvenance, buildReceipt, provenanceHtml, receiptPdf } from "../src/client/report.mjs";
 import { IceRootApi, IndexerApi } from "../src/iceroot/api.mjs";
-import { ESCROW_ABI, NATIVE } from "../src/evm.mjs";
+import { ESCROW_ABI, NATIVE, withLogWindow } from "../src/evm.mjs";
 import { formatUnits, isIceAddress, isIceAddressChecked, parseUnits, quoteAmount } from "../src/protocol.mjs";
 import { checkKeyBackup, checkSwapBackup, readBackup } from "../src/client/restore.mjs";
 import { FREE_SOURCES, makeRiskChecker, parseRiskList, riskIndex } from "../src/risk.mjs";
@@ -128,12 +128,13 @@ async function init() {
   $("network").hidden = false;
   $("network").textContent = cfg.name;
   $("foot-net").textContent = `${cfg.ice.name} · ${cfg.evm.name}`;
+  renderHistory(); // the owner's swaps are on screen at once, before any network answers
   const expect = { chainId: cfg.ice.chainId, genesisHash: cfg.ice.genesisHash, epoch: cfg.ice.network?.epoch, blockSeconds: cfg.timing?.blockSeconds ?? 8 };
   iceAll = [...new Set(cfg.ice.relays)].map((u) => new IceRootApi(u, { expect }));
   ice = iceAll[0];
   indexer = cfg.ice.indexer ? new IndexerApi(cfg.ice.indexer) : null;
   const chain = { id: cfg.evm.chainId, name: cfg.evm.name, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [cfg.evm.rpcUrl] } } };
-  readPub = createPublicClient({ chain, transport: http(cfg.evm.rpcUrl, { retryCount: 2 }), pollingInterval: 4000 });
+  readPub = withLogWindow(createPublicClient({ chain, transport: http(cfg.evm.rpcUrl, { retryCount: 2 }), pollingInterval: 4000 }), { lookback: cfg.evm.logLookbackBlocks ?? 0, chunk: cfg.evm.logChunkBlocks ?? 0 });
   pool = new RelayPool(cfg.board.relays);
   // Every lock, event and confirmation is read from this endpoint: it must serve the chain the wallet
   // is held to (ensureChain), or the page would watch one chain while the wallet pays on another.
@@ -253,7 +254,7 @@ async function evmAct() {
   if (cfg.evm.requireSecondView) {
     const url = cfg.evm.secondViewRpcUrl;
     if (!url || url === cfg.evm.rpcUrl) throw new Error("This network needs an independent second Ethereum endpoint (cfg.evm.secondViewRpcUrl), different from cfg.evm.rpcUrl, before a secret is revealed.");
-    checkPub = createPublicClient({ chain: evmWallet.chain, transport: http(url, { retryCount: 2 }) });
+    checkPub = withLogWindow(createPublicClient({ chain: evmWallet.chain, transport: http(url, { retryCount: 2 }) }), { lookback: cfg.evm.logLookbackBlocks ?? 0, chunk: cfg.evm.logChunkBlocks ?? 0 });
     await sameChain(checkPub, url); // a second view of another chain is no view of this one
   } else {
     checkPub = createPublicClient({ chain: evmWallet.chain, transport: custom(window.ethereum) });
@@ -574,6 +575,15 @@ async function take(rec, q, btn) {
 // ------------------------------------------------------------------ the swap on screen
 
 let held = null; // the Web Lock this tab holds on the swap on screen: one tab drives a swap at a time
+// Tabs of this page talk on one channel: "Continue here" asks the tab that holds a swap to let it go.
+const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("tidelock-tabs") : null;
+if (tabs) tabs.onmessage = (e) => {
+  if (e.data?.release && current?.id === e.data.release) {
+    closeFlow();
+    hint("This swap was opened in another tab: it continues there.", "history-hint");
+  }
+};
+window.addEventListener("storage", (e) => { if (e.key === null || String(e.key).includes("swaps")) renderHistory(); });
 async function holdSwap(id) {
   if (!navigator.locks) return true;
   held?.release();
@@ -587,7 +597,18 @@ async function holdSwap(id) {
 
 async function openFlow(rec) {
   if (!(await holdSwap(rec.id))) {
-    hint("This swap is open in another tab of this page. Continue it there (or close that tab first).");
+    // another tab of this page drives this swap: offer to move it here (that tab lets it go and stops)
+    const box = $("history-hint");
+    box.replaceChildren("This swap is open in another tab of this page. ");
+    if (tabs) box.append(el("button", { class: "ghost small takeover", type: "button", onclick: async () => {
+      box.textContent = "Moving it to this tab…";
+      tabs.postMessage({ release: rec.id });
+      await new Promise((r) => setTimeout(r, 600));
+      if (await holdSwap(rec.id)) { held?.release(); held = null; box.textContent = ""; openFlow(rec); }
+      else box.textContent = "The other tab did not let it go: close it, then open the swap here.";
+    } }, "Continue here"));
+    else box.append("Continue it there, or close that tab first.");
+    $("history").scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
   rec = swaps()[rec.id] ? merge(swaps()[rec.id], rec) : rec; // the latest saved copy
@@ -595,7 +616,9 @@ async function openFlow(rec) {
   $("swap").hidden = true;
   $("quotes").hidden = true;
   $("flow").hidden = false;
+  hint("", "history-hint");
   renderFlow();
+  $("flow").scrollIntoView({ behavior: "smooth", block: "start" });
   clearInterval(timer);
   timer = setInterval(tick, 10_000);
   tick();
@@ -780,15 +803,42 @@ async function provenance() {
 
 // ------------------------------------------------------------------ history
 
+// what a swap needs from its owner, in plain words, from its saved state (opening it refreshes it from the chains)
+const DONE = new Set(["completed", "refunded", "failed", "no_quote"]);
+function swapStatus(r) {
+  const s = String(r.state);
+  if (s === "ready_to_claim") return { text: "Claim ready", need: true };
+  if (s === "refund_due") return { text: "Refund ready", need: true };
+  if (s === "quoted" || s === "locking") return { text: r.userLock || r.userLockTx ? "Locking" : "Lock your side", need: !(r.userLock || r.userLockTx) };
+  if (s === "user_locked") return { text: "Waiting for the resolver" };
+  if (s === "resolver_locked") return { text: "Resolver locked · open to check" };
+  if (s === "claiming" || s === "claimed") return { text: "Claimed · finishing" };
+  if (s === "refunding") return { text: "Refunding" };
+  if (s === "completed") return { text: "Completed", ok: true };
+  if (s === "refunded") return { text: "Refunded", warn: true };
+  return { text: s.replace(/_/g, " "), warn: s === "failed" };
+}
+
 function renderHistory() {
-  const all = Object.values(swaps()).filter((r) => r.quote).sort((a, b) => b.createdAt - a.createdAt).slice(0, 20);
-  $("history").hidden = all.length === 0;
-  $("history-list").replaceChildren(...all.map((r) => {
+  const all = Object.values(swaps()).filter((r) => r.quote);
+  const open = all.filter((r) => !DONE.has(r.state));
+  // swaps still under way first, newest first, then the finished ones
+  const list = [...open.sort((a, b) => b.createdAt - a.createdAt), ...all.filter((r) => DONE.has(r.state)).sort((a, b) => b.createdAt - a.createdAt)].slice(0, 30);
+  $("history").hidden = list.length === 0;
+  const needs = open.filter((r) => swapStatus(r).need).length;
+  $("history-sum").textContent = open.length ? `${open.length} under way${needs ? ` · ${needs} need${needs === 1 ? "s" : ""} you` : ""}` : "";
+  const nav = $("nav-swaps");
+  nav.hidden = list.length === 0;
+  nav.replaceChildren("My swaps", ...(open.length ? [el("span", { class: "count" }, String(open.length))] : []));
+  nav.onclick = () => $("history").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("history-list").replaceChildren(...list.map((r) => {
     try {
       const t = tokenOf(r.request.token) ?? r.tokenInfo;
-      return el("li", { onclick: () => openFlow(r) },
-        el("span", {}, `${r.side === "sell" ? "Sell" : "Buy"} ${rootFmt(r.request.rootAmount)} · ${tokFmt(r.quote.tokenAmount, t)}`),
-        el("span", { class: r.state === "completed" ? "status ok" : ["refund_due", "refunded"].includes(r.state) ? "status warn" : "status" }, String(r.state).replace(/_/g, " ")));
+      const st = swapStatus(r);
+      const when = r.createdAt ? new Date(r.createdAt * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "";
+      return el("li", { class: DONE.has(r.state) ? "" : "active-swap", onclick: () => openFlow(r), title: "Open this swap" },
+        el("span", {}, `${r.side === "sell" ? "Sell" : "Buy"} ${rootFmt(r.request.rootAmount)} · ${tokFmt(r.quote.tokenAmount, t)}`, el("span", { class: "sub" }, `${when} · ${String(r.id ?? "").slice(0, 8)}`)),
+        el("span", { class: `status${st.need ? " need" : st.ok ? " ok" : st.warn ? " warn" : ""}` }, st.text));
     } catch {
       return el("li", {}, el("span", {}, `A swap record this page cannot read (${String(r.id ?? "").slice(0, 10)}…)`), el("span", { class: "status warn" }, "unreadable"));
     }

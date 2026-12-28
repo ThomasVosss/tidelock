@@ -26,7 +26,8 @@
     "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com",
     "escrow": "0xESCROW_ADDRESS_FROM_DEPLOY",
     "fromBlock": 0,
-    "minConfirmations": 12
+    "minConfirmations": 12,
+    "logLookbackBlocks": 9000
   },
   "markets": [
     {
