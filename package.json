@@ -1,6 +1,6 @@
 {
   "name": "tidelock",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Atomic swaps between ROOT on IceRoot and ETH or USDC on Ethereum, with no operator",
   "scripts": {
     "compile": "node scripts/compile.mjs",

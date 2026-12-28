@@ -1,5 +1,5 @@
 {
-  "name": "Testnet \u00b7 Sepolia",
+  "name": "Testnet · Sepolia",
   "ice": {
     "name": "IceRoot testnet",
     "chainId": 17668,
@@ -32,8 +32,8 @@
     "name": "Ethereum Sepolia",
     "chainId": 11155111,
     "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com",
-    "escrow": "0x0000000000000000000000000000000000000000",
-    "fromBlock": 0,
+    "escrow": "0x0d972f69923d4943a6eee3fe78ebecc666a6b354",
+    "fromBlock": 12410452,
     "minConfirmations": 3,
     "tokens": [
       {

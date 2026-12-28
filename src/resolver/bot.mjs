@@ -4,7 +4,7 @@
 // reveals the secret. A lock it made that times out, it takes back.
 //
 // Usage: node src/resolver/bot.mjs <config.json>
-// Secrets come from the environment only: RESOLVER_EVM_KEY (0x...), and RESOLVER_ICE_SEED (64 hex)
+// Secrets come from the environment or from files only: RESOLVER_EVM_KEY (0x...) or RESOLVER_EVM_KEY_FILE, and RESOLVER_ICE_SEED (64 hex)
 // or RESOLVER_ICE_PHRASE. The board key is derived from the EVM key unless RESOLVER_BOARD_KEY is set.
 // The bot writes what it does to its state file before it does it, so a restart never locks twice.
 import { readFileSync, existsSync, writeFileSync, renameSync, statSync, openSync, closeSync, fsyncSync, linkSync, unlinkSync, writeSync, appendFileSync } from "node:fs";
@@ -174,8 +174,17 @@ async function startResolverLocked(config, env, held) {
   }
   const iceKey = seedText ? core.keyFromSeed(chain, seedText) : core.keyFromPhrase(chain, env.RESOLVER_ICE_PHRASE ?? "");
   seedText = null;
-  if (!env.RESOLVER_EVM_KEY) throw new Error("set RESOLVER_EVM_KEY");
-  const evm = evmClients({ chainId: config.evm.chainId, rpcUrl: config.evm.rpcUrl, privateKey: env.RESOLVER_EVM_KEY });
+  // The Ethereum key, likewise, may come from a file (RESOLVER_EVM_KEY_FILE, mode 600), which is how a
+  // service on a server should keep it.
+  let evmKey = env.RESOLVER_EVM_KEY;
+  if (!evmKey && env.RESOLVER_EVM_KEY_FILE) {
+    if (statSync(env.RESOLVER_EVM_KEY_FILE).mode & 0o077) throw new Error("RESOLVER_EVM_KEY_FILE is readable by others: chmod 600 it");
+    evmKey = readFileSync(env.RESOLVER_EVM_KEY_FILE, "utf8").trim();
+  }
+  if (!evmKey) throw new Error("set RESOLVER_EVM_KEY or RESOLVER_EVM_KEY_FILE");
+  if (!/^(0x)?[0-9a-fA-F]{64}$/.test(evmKey)) throw new Error("the Ethereum key must be 64 hex characters");
+  evmKey = `0x${evmKey.replace(/^0x/, "")}`;
+  const evm = evmClients({ chainId: config.evm.chainId, rpcUrl: config.evm.rpcUrl, privateKey: evmKey });
   // Swaps are stepped several at a time, but the account has one nonce sequence: Ethereum writes go
   // out one at a time, so two steps never sign with the same nonce (one would be refused).
   const evmSend = (() => {
@@ -191,7 +200,7 @@ async function startResolverLocked(config, env, held) {
   const escrow = config.evm.escrow;
   const market = { iceGenesis: config.ice.genesisHash, evmChainId: config.evm.chainId, escrow };
   const tokens = new Map(config.markets.map((m) => [m.token.toLowerCase(), m]));
-  const boardSecret = env.RESOLVER_BOARD_KEY ?? strip0x(keccak256(toBytes(`tidelock/board-key\n${env.RESOLVER_EVM_KEY.toLowerCase()}`)));
+  const boardSecret = env.RESOLVER_BOARD_KEY ?? strip0x(keccak256(toBytes(`tidelock/board-key\n${evmKey.toLowerCase()}`)));
   const boardKey = boardPublicKey(boardSecret);
   const pool = new RelayPool(config.board.relays, { log });
   const signEvm = (message) => evm.wallet.signMessage({ message });

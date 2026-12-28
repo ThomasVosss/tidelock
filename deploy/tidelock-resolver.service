@@ -1,0 +1,28 @@
+# systemd unit for a Tidelock resolver. Installed by deploy/install-server.sh.
+[Unit]
+Description=Tidelock resolver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tidelock
+WorkingDirectory=/opt/tidelock
+Environment=NODE_ENV=production
+Environment=RESOLVER_ICE_SEED_FILE=/opt/tidelock/secrets/resolver-ice.seed
+Environment=RESOLVER_EVM_KEY_FILE=/opt/tidelock/secrets/resolver-evm.key
+# Optional API keys for the counterparty checks, one per line as NAME=value (mode 600).
+EnvironmentFile=-/opt/tidelock/secrets/api-keys.env
+ExecStart=/usr/bin/node src/resolver/bot.mjs config/resolver.json
+Restart=always
+RestartSec=20
+# The bot needs nothing outside its own folder.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/tidelock/data
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target

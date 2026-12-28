@@ -169,3 +169,19 @@ button { font: inherit; }
 input[type="date"] { color-scheme: dark; }
 #flow-next { margin: 18px 0 0; min-height: 1em; }
 .foot span:first-child { max-width: 380px; }
+
+/* Confirmation window: the page's own, in its style (never the browser's grey box). */
+dialog.confirm {
+  width: min(460px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(20, 30, 44, 0.98), rgba(8, 12, 18, 0.98)); color: var(--text);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(159, 212, 255, 0.04);
+}
+dialog.confirm::backdrop { background: rgba(2, 5, 9, 0.72); backdrop-filter: blur(3px); }
+dialog.confirm .c-body { padding: 22px 22px 6px; }
+dialog.confirm .c-kind { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0 0 6px; }
+dialog.confirm h3 { margin: 0 0 14px; font-size: 20px; font-weight: 600; }
+dialog.confirm .c-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+dialog.confirm .c-row .k { color: var(--dim); }
+dialog.confirm .c-row .v { font-family: var(--mono); word-break: break-all; }
+dialog.confirm .c-note { color: var(--warn); font-size: 13px; margin: 12px 0 0; line-height: 1.45; }
+dialog.confirm .c-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 22px 20px; }

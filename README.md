@@ -224,6 +224,27 @@ What the software now enforces, among the rest:
 - Screening of the IceRoot address that receives ROOT on a purchase uses the resolver's own list
   (`risk.iceListFile`); there is no public IceRoot sanctions source yet.
 
+## Decentralisation
+
+Nobody runs Tidelock, and nobody can stop it:
+
+- **The escrow** is a contract with no owner, no fee, no pause and no upgrade.
+- **The app** is a folder of static files. It is published on IPFS, and anyone can pin the same
+  copy, check it against a build of the source (`SHA256SUMS`) or serve their own. See
+  `docs/PUBLISHING.md`.
+- **The board** runs on public Nostr relays. Anyone can run one more (`node src/relay/server.mjs`)
+  and add it to the list.
+- **Prices** come from independent resolvers. Anyone can run one: see `docs/RUN-A-RESOLVER.md`.
+
+What still needs someone: resolvers with inventory, the public IceRoot and Ethereum endpoints the
+app reads (any can be swapped in the config), and people pinning the page.
+
+## Run a resolver
+
+See `docs/RUN-A-RESOLVER.md`: it takes about half an hour on a small server, with test keys and
+test funds. On mainnet, running a resolver means trading your own capital with the public, which
+in many countries needs a licence.
+
 ## Running more than one resolver
 
 Give every resolver process its own IceRoot key and its own state file. Two processes that share an
@@ -234,7 +255,7 @@ lock was meant for, and could both pay for it.
 
 A security problem (anything that could cost someone funds): report it privately through this
 repository's "Security" tab ("Report a vulnerability"), not in a public issue, so it can be fixed
-before it is used. Everything else (bugs, questions, ideas): open an issue. Testnet reports are
+before it is used. Everything else (bugs, questions, ideas): open an issue. See `CONTRIBUTING.md`. Testnet reports are
 welcome; include the steps, the network and, if you have them, the lock ids and transactions.
 
 ## Licence

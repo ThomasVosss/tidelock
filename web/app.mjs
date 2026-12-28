@@ -46,6 +46,28 @@ const hint = (text, where = "start-hint") => ($(where).textContent = text ?? "")
 function copyBtn(text) {
   return el("button", { class: "copy", type: "button", onclick: async (ev) => { await navigator.clipboard.writeText(text); ev.target.textContent = "copied"; setTimeout(() => (ev.target.textContent = "copy"), 1200); } }, "copy");
 }
+/**
+ * The page's own confirmation window (a modal <dialog> in the page's style). Text is only ever set
+ * as text. Resolves true for the confirm button, false for cancel, Escape or a click outside.
+ */
+function confirmDialog({ kind = "", title, rows = [], note = "", ok = "Confirm", cancel = "Cancel" }) {
+  return new Promise((resolve) => {
+    const d = el("dialog", { class: "confirm" },
+      el("div", { class: "c-body" },
+        kind ? el("p", { class: "c-kind" }, kind) : el("span"),
+        el("h3", {}, title),
+        ...rows.map(([k, v]) => el("div", { class: "c-row" }, el("span", { class: "k" }, k), el("span", { class: "v" }, String(v)))),
+        note ? el("p", { class: "c-note" }, note) : el("span")),
+      el("div", { class: "c-actions" },
+        el("button", { class: "ghost", type: "button", onclick: () => d.close("no") }, cancel),
+        el("button", { class: "primary", type: "button", onclick: () => d.close("yes") }, ok)));
+    d.addEventListener("click", (ev) => { if (ev.target === d) d.close("no"); });
+    d.addEventListener("close", () => { resolve(d.returnValue === "yes"); d.remove(); });
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
 const kv = (rows) => el("div", { class: "kv" }, rows.map(([k, v, c = true]) => el("div", { class: "r" }, el("span", { class: "k" }, k), el("span", { class: "v" }, v), c ? copyBtn(String(v)) : el("span"))));
 function download(name, text, type = "application/json") {
   const a = el("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
@@ -267,7 +289,12 @@ async function restoreFromFile(file) {
     const current = load("testSeed", null);
     const seed = checkKeyBackup(data, { network: cfg.name, hrp: cfg.ice.hrp, derive: (x) => core.keyFromSeed(chain, x).address, current });
     if (current) return hint("This test key is already in this browser.", "restore-hint");
-    if (!window.confirm(`Restore the test key of\n${data.address}\ninto this browser?\n\nOnly a file you downloaded yourself: whoever made or has this file can spend from this key. A restored key only finishes the swaps made with it and moves its ROOT out (Send); it is never used for a new swap.`)) return hint("Not restored.", "restore-hint");
+    const okKey = await confirmDialog({
+      kind: "Restore from a backup", title: "Restore this test key?", rows: [["Address", data.address]],
+      note: "Only a file you downloaded yourself: whoever made or has this file can spend from this key. A restored key only finishes the swaps made with it and moves its ROOT out (Send); it is never used for a new swap.",
+      ok: "Restore", cancel: "Cancel",
+    });
+    if (!okKey) return hint("Not restored.", "restore-hint");
     // Marked as restored: the page cannot know who else holds this seed (see refreshStart).
     if (!keep("testSeedRestored", true) || !keep("testSeed", seed)) throw new Error("This browser could not save the key (storage full or disabled).");
     testKey = null;
@@ -278,7 +305,11 @@ async function restoreFromFile(file) {
   const { rec, summary } = await checkSwapBackup(data, { m, tokens: cfg.evm.tokens, network: cfg.name, existing: swaps(), testKeyAddress: testKey?.key.address ?? null });
   const t = summary.token;
   const what = summary.side === "sell" ? `Sell ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}` : `Buy ${rootFmt(summary.rootAmount)} for ${tokFmt(summary.tokenAmount, t)}`;
-  const ok = window.confirm(`Restore this swap?\n\n${what}\nYour IceRoot address: ${summary.userIce}\nYour Ethereum address: ${summary.userEvm}\nResolver: ${summary.resolverEvm}\n\nYour lock was found on chain with these terms. Check that these are your addresses.`);
+  const ok = await confirmDialog({
+    kind: "Restore from a backup", title: "Restore this swap?",
+    rows: [["Swap", what], ["Your IceRoot", summary.userIce], ["Your Ethereum", summary.userEvm], ["Resolver", summary.resolverEvm]],
+    note: "Your lock was found on chain with these terms. Check that these are your addresses.", ok: "Restore", cancel: "Cancel",
+  });
   if (!ok) return hint("Not restored.", "restore-hint");
   // Checked again now: the chain reads and the dialog took time, and save() would merge over a copy
   // of this swap saved meanwhile (the same file in another tab), dropping what it has done since.
@@ -365,11 +396,27 @@ function keyDuties(fee) {
   return BigInt(open.length) * 2n * (fee ?? 0n);
 }
 
+/**
+ * Brings the unfinished swaps of this key up to date from the chains (read only: nothing is signed),
+ * so a swap that finished while the page was closed no longer holds back Send.
+ */
+async function refreshKeySwaps() {
+  const open = Object.values(swaps()).filter((r) => r.quote && r.iceMode === "key" && r.request?.userIce === testKey.key.address && !["completed", "refunded", "no_quote", "failed"].includes(r.state) && r.id !== current?.id);
+  for (const r of open) {
+    try {
+      await advance(m, r, { persist: (x) => save(x) });
+      save(r);
+    } catch { /* a read that fails leaves the record as it was: Send stays careful */ }
+  }
+  renderHistory();
+}
+
 /** Fills in the whole balance less the transfer fee and what the swaps of this key still need. */
 async function sendMax() {
   const { to } = sendTerms(false);
   const bal = await ice.balance(testKey.key.address);
   const fee = (await keySigner({ ...testKey, ice, iceAll }).transferFee({ to, amount: bal })) ?? 0n;
+  await refreshKeySwaps();
   const reserve = keyDuties(fee);
   if (bal <= fee + reserve) throw new Error(`Nothing to send: the balance does not cover the fee${reserve ? ` and the ${rootFmt(reserve)} kept for the fees of this key's unfinished swaps` : ""}.`);
   $("send-amount").value = formatUnits(bal - fee - reserve, 18, 18);
@@ -390,9 +437,15 @@ async function sendOnce() {
   const { to, amount } = sendTerms();
   const signer = keySigner({ ...testKey, ice, iceAll });
   const [bal, fee] = await Promise.all([ice.balance(testKey.key.address), signer.transferFee({ to, amount })]);
+  await refreshKeySwaps();
   const reserve = keyDuties(fee);
   if (amount + (fee ?? 0n) + reserve > bal) throw new Error(`Not enough ROOT: the balance is ${rootFmt(bal)}${fee != null ? ` and the fee ${rootFmt(fee)}` : ""}${reserve ? `, and ${rootFmt(reserve)} stays for the fees of this key's unfinished swaps` : ""}. Use "max".`);
-  if (!window.confirm(`Send ${rootFmt(amount)} to\n${to}\n${fee != null ? `Network fee: ${rootFmt(fee)}\n` : ""}A transfer cannot be undone.`)) return hint("Not sent.", "send-hint");
+  const okSend = await confirmDialog({
+    kind: "Send from the test key", title: `Send ${rootFmt(amount)}`,
+    rows: [["To", to], ...(fee != null ? [["Network fee", rootFmt(fee)]] : []), ["From", testKey.key.address]],
+    note: "Check that the address is yours. A transfer cannot be undone.", ok: "Send", cancel: "Cancel",
+  });
+  if (!okSend) return hint("Not sent.", "send-hint");
   hint("Sending…", "send-hint");
   const id = await signer.transfer({ to, amount });
   hint(`Sent ${rootFmt(amount)} to ${short(to)}. Transaction ${short(String(id))}. The balance updates within a minute.`, "send-hint");
