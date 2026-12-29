@@ -74,6 +74,16 @@ sudo bash /opt/tidelock/deploy/set-keys.sh
 and follow the steps it prints. The service restarts by itself after a crash or a reboot, and reads
 its keys from files only it can read.
 
+On a small server (1 GB of memory or less), add swap before the install, which compiles the contract
+and can otherwise run out of memory:
+
+```sh
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+The running resolver itself needs about 150 to 250 MB.
+
 ## 5. Check it works
 
 - The log shows `announced` every few minutes and a line for each quote, lock and claim.

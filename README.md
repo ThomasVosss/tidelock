@@ -7,6 +7,20 @@ middle. Open-source software that works with the IceRoot network.
 > five rounds of adversarial review and static analysis of the escrow (see Security review), but
 > no paid external audit. Use it with test funds; on mainnet, only with amounts you can afford to lose.
 
+## Try it
+
+| | |
+|---|---|
+| App | **https://tidelock.eth.limo** (the ENS name `tidelock.eth` points to the IPFS build below) |
+| IPFS build (v0.6.1) | `bafybeife4ax5cssumh7ffsg4blp4cjsbkwrr2irdbq7mo2z4zjjuisjaqa`, also at `https://<CID>.ipfs.<subdomain gateway>` |
+| Networks | IceRoot testnet (chain 17668) and Ethereum Sepolia |
+| Escrow (Sepolia) | `0x0d972f69923d4943a6eee3fe78ebecc666a6b354` |
+| Test resolver | `0x4A32A8C072c375f941542Ad42027a33c71f66A4E` / `tice1up47p0mr425jf3ufl8lml4tw0fyza9kzmp56c9zf42zwmsm6f2rq3p7zmp` |
+
+You need test ROOT (from the IceRoot testnet faucet) and Sepolia ETH. Open the app only from its own
+origin: the page refuses to run on a path-style gateway (`…/ipfs/<cid>/`), where every site shares one
+origin and could read its storage. Anyone can run another resolver: see `docs/RUN-A-RESOLVER.md`.
+
 - **No bridge, no wrapped token.** ROOT never leaves IceRoot. It changes owner there, in exchange for
   ETH or USDC that changes owner on Ethereum, and one secret ties the two together.
 - **No custody.** Every lock is made by its owner and goes either to its recipient (with the secret,
@@ -260,7 +274,7 @@ lock was meant for, and could both pay for it.
 
 A security problem (anything that could cost someone funds): report it privately through this
 repository's "Security" tab ("Report a vulnerability"), not in a public issue, so it can be fixed
-before it is used. Everything else (bugs, questions, ideas): open an issue. See `CONTRIBUTING.md`. Testnet reports are
+before it is used (see `SECURITY.md`). Everything else (bugs, questions, ideas): open an issue. See `CONTRIBUTING.md`. Testnet reports are
 welcome; include the steps, the network and, if you have them, the lock ids and transactions.
 
 ## Licence

@@ -24,7 +24,10 @@ cp -a "$SRC"/. "$DEST"/
 mkdir -p "$DEST/data" "$DEST/secrets"
 cd "$DEST"
 sudo -u tidelock true 2>/dev/null || true
-npm ci --omit=dev --no-audit --no-fund
+# The full install: the contract is compiled here (solc is a development package), and the resolver
+# reads the compiled escrow from build/.
+npm ci --no-audit --no-fund
+npm run compile
 [ -f config/resolver.json ] || cp config/resolver.public-testnet.example.json config/resolver.json
 [ -f config/risk-extra.txt ] || cp config/risk-extra.example.txt config/risk-extra.txt
 
